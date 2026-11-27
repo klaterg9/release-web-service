@@ -1,0 +1,67 @@
+/* Public release list (/releases). Builds on app.css tokens. */
+.rl-page { min-height: 100vh; background: var(--page-bg); }
+.rl-top { position: sticky; top: 0; z-index: 10; }
+.rl-main { max-width: 1200px; margin: 0 auto; padding: var(--s8) var(--s5) var(--s10); }
+.rl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s5); flex-wrap: wrap; }
+.rl-head h1 { margin: 0; font-size: 24px; font-weight: 700; color: var(--text); }
+.rl-head .desc { margin: var(--s2) 0 0; color: var(--text-2); }
+.rl-stats { display: flex; gap: var(--s6); }
+.rl-stat { text-align: right; }
+.rl-stat b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.rl-stat b small { font-size: 16px; font-weight: 600; margin-left: 2px; color: var(--text-2); }
+.rl-stat span { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.rl-tools { display: flex; gap: var(--s2); margin: var(--s6) 0 var(--s4); }
+.rl-tools .input { flex: 1; max-width: 420px; }
+
+.rl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s4); }
+.rl-card {
+  position: relative; display: flex; min-width: 0;
+  background: var(--surface); box-shadow: var(--shadow); border-radius: var(--radius);
+  border-top: 3px solid var(--primary); transition: box-shadow .12s, transform .12s;
+}
+.rl-card:hover { box-shadow: var(--shadow-pop); transform: translateY(-1px); }
+.rl-link {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2);
+  padding: var(--s4) var(--s5); color: inherit; text-decoration: none;
+}
+.rl-link:hover { text-decoration: none; }
+.rl-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rl-link .rl-url { padding-right: 64px; }   /* room for the like button */
+.rl-like {
+  position: absolute; right: var(--s3); bottom: var(--s3);
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface);
+  font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-2); cursor: pointer;
+}
+.rl-like svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+.rl-like:hover { border-color: #e0245e; color: #e0245e; }
+.rl-like.on { border-color: #f7c6d4; background: #fff0f4; color: #e0245e; }
+.rl-like.on svg { fill: currentColor; }
+.rl-like:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rl-tools .segmented { flex: none; }
+.rl-card-top { display: flex; align-items: center; gap: var(--s2); }
+.rl-user { font-weight: 700; font-size: 15px; }
+.rl-slug { font-size: 12px; color: var(--text-2); background: var(--surface-alt); border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 var(--s2); }
+.rl-live { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--success); }
+.rl-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--success-bg); }
+/* Fixed slots so every card has the same height and the URL lines up, with or without a description. */
+.rl-title { font-size: 16px; font-weight: 600; line-height: 22px; height: 22px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-title.none { color: var(--text-3); font-weight: 400; font-style: italic; }
+.rl-desc {
+  font-size: 13px; line-height: 19px; height: 38px; color: var(--text-2); overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.rl-desc.none { color: var(--text-3); }
+.rl-url { margin-top: auto; font-family: var(--mono); font-size: 12px; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-card:hover .rl-url { color: var(--link-hover); text-decoration: underline; }
+
+.rl-empty { grid-column: 1 / -1; background: var(--surface); box-shadow: var(--shadow); border-radius: var(--radius); padding: var(--s10) var(--s5); text-align: center; color: var(--text-3); }
+.rl-empty strong { display: block; color: var(--text-2); margin-bottom: var(--s1); font-size: 15px; }
+.rl-foot { margin-top: var(--s5); font-size: 12px; color: var(--text-3); }
+
+@media (max-width: 640px) {
+  .rl-main { padding: var(--s5) var(--s4) var(--s8); }
+  .rl-stats { width: 100%; }
+  .rl-stat { text-align: left; }
+  .rl-tools .input { max-width: none; }
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf" content="{{CSRF}}"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%224%22 fill=%22%23ec7211%22/%3E%3Cpath d=%22M8 10l6 6-6 6M16 23h9%22 stroke=%22white%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css"><link rel="stylesheet" href="/static/css/app.css"><title>로그인 · {{BRAND}}</title></head>
+<body class="auth-page">
+  <div class="auth-top"><a class="brand" href="/"><span class="brand-mark" id="logo"></span>{{BRAND}}<small>바이브 코딩 실습 콘솔</small></a></div>
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="container">
+        <div class="container-body">
+          <h1>로그인</h1>
+          <p class="lead">실습 계정 또는 관리자 계정으로 로그인하세요.</p>
+          <div class="alert error" id="err" hidden><span id="errIcon"></span><div class="alert-body" id="errMsg"></div></div>
+          <form id="form" autocomplete="on">
+            <div class="field"><label for="username">사용자 이름</label><input class="input" id="username" name="username" autocomplete="username" placeholder="user01" required autofocus></div>
+            <div class="field"><label for="password">비밀번호</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+            <button class="btn btn-primary btn-block" id="submit" type="submit">로그인</button>
+          </form>
+          <div class="divider-text">안내</div>
+          <p class="text-muted text-sm">학생 계정은 <strong>user01 ~ user24</strong> 입니다. 처음 로그인하면 관리자 승인 요청이 전송되며, 승인 후 실습 서버 정보를 확인할 수 있습니다.</p>
+        </div>
+      </div>
+      <p class="auth-foot">{{BRAND}} · 바이브 코딩 실습 서버</p>
+    </div>
+  </main>
+<script src="/static/js/common.js"></script>
+<script>
+if (!$('#logo').innerHTML.trim()) $('#logo').innerHTML = ICONS.logo;
+$('#errIcon').outerHTML = ICONS.alert;
+$('#form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#submit');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>로그인 중';
+  $('#err').hidden = true;
+  try {
+    const r = await api('POST', '/api/auth/login', { username: $('#username').value, password: $('#password').value });
+    location.href = r.next;
+  } catch (err) {
+    $('#errMsg').textContent = err.message; $('#err').hidden = false;
+    btn.disabled = false; btn.textContent = '로그인';
+  }
+});
+</script>
+</body></html>

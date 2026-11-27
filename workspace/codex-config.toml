@@ -1,0 +1,5 @@
+sandbox_mode = "danger-full-access"
+approval_policy = "on-request"
+# The image's Codex is updated by rebuilding it (scripts/update-codex.sh). The TUI's own
+# "Update now" would put a second ~450MB copy into the student's home quota.
+check_for_update_on_startup = false

@@ -1,0 +1,20 @@
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Backups and generated files
+*.bak
+*.bak-*
+deploy/build/
+deploy/.nginx-live-*
+*.db
+*.log
+
+# Operational records (incident reports, logs) stay on the server
+docs/bug-reports/
