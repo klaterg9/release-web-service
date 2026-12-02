@@ -1,4 +1,4 @@
-"""GWS control plane: portal pages + JSON API."""
+"""RWS control plane: portal pages + JSON API."""
 import csv
 import html as html_lib
 import io
@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from . import agentdoc, analytics, auth, brand, collector, config, db, docker_mgr, images, portcheck, proxy, setup
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-log = logging.getLogger("gws")
+log = logging.getLogger("rws")
 
 class RevalidatedStatic(StaticFiles):
     """Without Cache-Control browsers heuristically keep old JS/CSS after an update;
@@ -91,7 +91,7 @@ def client_ip(req: Request) -> str:
 
 
 def secure_request(req: Request) -> bool:
-    """Whether cookies for this request get the Secure flag (see GWS_COOKIE_SECURE)."""
+    """Whether cookies for this request get the Secure flag (see RWS_COOKIE_SECURE)."""
     if config.COOKIE_MODE in ("1", "0"):
         return config.COOKIE_MODE == "1"
     return req.url.scheme == "https"   # uvicorn --proxy-headers: X-Forwarded-Proto from nginx
@@ -241,7 +241,7 @@ def brand_logo():
     })
 
 
-@app.get("/_gws/unavailable")
+@app.get("/_rws/unavailable")
 def unavailable_page(req: Request):
     html = brand.apply((config.STATIC_DIR / "unavailable.html").read_text())
     return HTMLResponse(html, status_code=502, headers={"Cache-Control": "no-store"})
@@ -441,7 +441,7 @@ def _page_title(row: dict) -> str:
         path = proxy.path_for(row["username"], row["slug"])
         r = urllib.request.Request(f"http://127.0.0.1{path}",
                                    headers={"Host": urllib.parse.urlparse(db.get_settings()["site_url"]).hostname or config.SITE_DOMAIN,
-                                            "User-Agent": "gws-release-list"})
+                                            "User-Agent": "rws-release-list"})
         with urllib.request.urlopen(r, timeout=2) as resp:
             if "html" in (resp.headers.get("content-type") or ""):
                 m = _TITLE_RE.search(resp.read(65536))
@@ -458,7 +458,7 @@ def releases_page(req: Request):
     return render_page(req, "releases.html")
 
 
-VOTER_COOKIE = "gws_voter"
+VOTER_COOKIE = "rws_voter"
 # Path-scoped so the cookie only ever goes to this API, never to the portal or to student apps.
 VOTER_COOKIE_PATH = "/api/public/"
 _VOTER_RE = re.compile(r"^[A-Za-z0-9_-]{20,40}$")
@@ -1073,7 +1073,7 @@ def api_events_csv(type: str = "", username: str = "", s=Depends(require_admin))
         w.writerow([r["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(r["ts"] + 9 * 3600)),
                     r["type"], r["username"], r["actor"], r["ip"], r["detail"] or ""])
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": 'attachment; filename="gws-events.csv"'})
+                    headers={"Content-Disposition": 'attachment; filename="rws-events.csv"'})
 
 
 KST = 9 * 3600
@@ -1151,7 +1151,7 @@ def api_export(s=Depends(require_admin)):
         yield "}"
     db.log_event("admin.export", actor=s["username"])
     return StreamingResponse(gen(), media_type="application/json", headers={
-        "Content-Disposition": f'attachment; filename="gws-export-{time.strftime("%Y%m%d")}.json"'})
+        "Content-Disposition": f'attachment; filename="rws-export-{time.strftime("%Y%m%d")}.json"'})
 
 
 @app.get("/api/admin/settings")

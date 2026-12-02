@@ -115,11 +115,11 @@ function kv(label, value) {
 }
 
 const osTab = /Win/.test(navigator.platform) ? 'win' : 'unix';
-let keyTab = (() => { try { return localStorage.getItem('gws-keytab') || osTab; } catch { return osTab; } })();
+let keyTab = (() => { try { return localStorage.getItem('rws-keytab') || osTab; } catch { return osTab; } })();
 
 function codexSection(i) {
   const u = i.username, host = i.ssh.host, port = i.ssh.port;
-  const alias = `gws-${u}`, key = `gws_${u}`;
+  const alias = `rws-${u}`, key = `rws_${u}`;
   const remote = 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys';
   const cfg = `Host ${alias}\n  HostName ${host}\n  Port ${port}\n  User ${u}\n  IdentityFile ~/.ssh/${key}`;
   // where: badge telling students which machine/app runs the step (PC vs. server mix-ups were common).
@@ -186,8 +186,8 @@ function codexSection(i) {
       ${step('서버', 'Claude Code 실행·로그인', '프로젝트 폴더에서 <code>claude</code> 를 실행합니다. 처음에는 로그인 주소가 나오니 <strong>내 PC 브라우저</strong>에서 열고, 표시된 코드를 터미널에 붙여넣으세요.', `mkdir -p ~/myapp && cd ~/myapp\nclaude`)}
     </ol>`,
     github: `<ol class="steps">
-      ${step('서버', '서버에서 키 만들기', '실습 서버에 SSH 로 접속한 상태에서 실행하세요. 이미 키가 있으면 덮어쓰지 않습니다.', `[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -C "${u}@gws" -f ~/.ssh/id_ed25519 -N ""\ncat ~/.ssh/id_ed25519.pub`)}
-      ${step('브라우저', 'GitHub 에 공개키 등록', `위 명령이 출력한 <code>ssh-ed25519 …</code> 한 줄 전체를 복사해 <a href="https://github.com/settings/ssh/new" target="_blank" rel="noopener">GitHub › Settings › SSH keys › New SSH key</a> 에 붙여넣고 저장하세요. 제목은 <code>gws-${u}</code> 처럼 정하면 됩니다.`, '')}
+      ${step('서버', '서버에서 키 만들기', '실습 서버에 SSH 로 접속한 상태에서 실행하세요. 이미 키가 있으면 덮어쓰지 않습니다.', `[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -C "${u}@rws" -f ~/.ssh/id_ed25519 -N ""\ncat ~/.ssh/id_ed25519.pub`)}
+      ${step('브라우저', 'GitHub 에 공개키 등록', `위 명령이 출력한 <code>ssh-ed25519 …</code> 한 줄 전체를 복사해 <a href="https://github.com/settings/ssh/new" target="_blank" rel="noopener">GitHub › Settings › SSH keys › New SSH key</a> 에 붙여넣고 저장하세요. 제목은 <code>rws-${u}</code> 처럼 정하면 됩니다.`, '')}
       ${step('서버', '연결 확인', '처음 한 번 <code>yes</code> 를 입력하세요. <code>Hi 내아이디!</code> 가 나오면 성공입니다.', 'ssh -T git@github.com')}
       ${step('서버', 'git 사용자 정보 설정', '커밋에 표시될 이름과 이메일입니다.', 'git config --global user.name "내 이름"\ngit config --global user.email "내GitHub이메일@example.com"')}
       ${step('서버', '저장소 연결', '저장소 주소는 HTTPS 가 아니라 <strong>SSH 주소</strong>(<code>git@github.com:…</code>)를 쓰세요.', 'git clone git@github.com:내아이디/저장소.git\n# 이미 만든 프로젝트라면\ngit remote add origin git@github.com:내아이디/저장소.git\ngit push -u origin main')}
@@ -199,7 +199,7 @@ function codexSection(i) {
         ${row('공개 키 (GitHub 에 등록)', `/home/${u}/.ssh/id_ed25519.pub`)}
       </table></div>
     ${removal(`
-      ${step('브라우저', 'GitHub 에서 키 지우기', `<a href="https://github.com/settings/keys" target="_blank" rel="noopener">GitHub › Settings › SSH keys</a> 에서 <code>gws-${u}</code> 키의 <strong>Delete</strong> 를 누르세요.`, '')}
+      ${step('브라우저', 'GitHub 에서 키 지우기', `<a href="https://github.com/settings/keys" target="_blank" rel="noopener">GitHub › Settings › SSH keys</a> 에서 <code>rws-${u}</code> 키의 <strong>Delete</strong> 를 누르세요.`, '')}
       ${step('서버', '서버의 키 파일 지우기', '', 'rm -f ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub')}`, '인스턴스가 초기화되었다면 서버의 키는 이미 지워졌으니 1단계만 하면 됩니다.')}`,
   };
   const tabList = codex
@@ -210,7 +210,7 @@ function codexSection(i) {
     ? '서버의 키는 홈 디렉터리(<code>~/.ssh</code>)에 저장됩니다. 관리자가 인스턴스를 <strong>초기화</strong>하면 키도 지워지므로 GitHub 에 다시 등록해야 합니다.'
     : active === 'start'
       ? '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 1단계로 접속한 서버 창에서 실행합니다. 인스턴스가 <strong>초기화</strong>되면 2단계(Claude Code 설치)를 다시 하면 됩니다.'
-      : '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 4단계로 접속한 서버 창에서 실행합니다. 개인 키(<code>' + key + '</code>, .pub 가 없는 파일)는 내 PC 에만 두고 절대 공유하지 마세요. 인스턴스가 <strong>초기화</strong>되면 2단계(공개키 등록)와 5단계(Codex 로그인)만 다시 하면 됩니다. 이전 이름(<code>vibelab-' + u + '</code>)으로 이미 등록했다면 그대로 써도 됩니다.';
+      : '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 4단계로 접속한 서버 창에서 실행합니다. 개인 키(<code>' + key + '</code>, .pub 가 없는 파일)는 내 PC 에만 두고 절대 공유하지 마세요. 인스턴스가 <strong>초기화</strong>되면 2단계(공개키 등록)와 5단계(Codex 로그인)만 다시 하면 됩니다. 이전 이름(<code>gws-' + u + '</code>, <code>vibelab-' + u + '</code>)으로 이미 등록했다면 그대로 써도 됩니다.';
   return `<section class="container" id="codex">
     <div class="container-header"><div><h2>${codex ? 'Codex 연결 가이드' : 'Claude Code 시작 가이드'} <span class="counter">${esc(i.images[i.image] || i.image)}</span></h2><div class="sub">${codex ? '내 PC 에서 키 발급 → 서버에 등록 → Codex 연결' : 'SSH 접속 → Claude Code 설치 → 실행'} 순서로 진행하세요. 명령어는 내 계정 정보로 채워져 있습니다.</div></div></div>
     <div class="container-body">
@@ -230,10 +230,10 @@ function agentSection(i) {
     <div class="container-body">
       <div class="alert success">${ICONS.ok}<div class="alert-body"><div class="alert-title">서버에 자동으로 적용되어 있습니다</div>
         <div>같은 내용이 홈 디렉터리의 <code>~/CLAUDE.md</code> (Claude Code), <code>~/AGENTS.md</code> (Codex) 에 들어 있어 AI 가 시작할 때 자동으로 읽습니다.
-        배포 주소나 포트를 바꾸면 함께 갱신됩니다. 파일의 <code>GWS:BEGIN</code>~<code>GWS:END</code> 구역만 바뀌고, 그 밖에 직접 쓴 내용은 그대로 유지됩니다.</div></div></div>
+        배포 주소나 포트를 바꾸면 함께 갱신됩니다. 파일의 <code>RWS:BEGIN</code>~<code>RWS:END</code> 구역만 바뀌고, 그 밖에 직접 쓴 내용은 그대로 유지됩니다.</div></div></div>
       <p class="mt-4 text-muted">다른 AI 도구(웹 ChatGPT·Claude 등)를 쓰거나 대화 중간에 다시 알려주고 싶으면 위의 <strong>프롬프트 복사</strong>를 눌러 붙여넣으세요.</p>
       <div class="codebox prompt mt-3"><code>${esc(prompt)}</code><button type="button" title="복사" data-copy="${esc(prompt)}">${ICONS.copy}</button></div>
-      <p class="text-muted text-sm mt-3">자동 적용을 끄려면 서버에서 <code>mkdir -p ~/.config/gws && touch ~/.config/gws/no-agent-sync</code></p>
+      <p class="text-muted text-sm mt-3">자동 적용을 끄려면 서버에서 <code>mkdir -p ~/.config/rws && touch ~/.config/rws/no-agent-sync</code></p>
     </div></section>`;
 }
 
@@ -305,7 +305,7 @@ function bind() {
   $('#pwToggle')?.addEventListener('click', () => { showPw = !showPw; render(); });
   $$('#keyTabs button').forEach((b) => b.addEventListener('click', () => {
     keyTab = b.dataset.kt;
-    try { localStorage.setItem('gws-keytab', keyTab); } catch {}
+    try { localStorage.setItem('rws-keytab', keyTab); } catch {}
     render();
   }));
   for (const act of ['start', 'restart']) {

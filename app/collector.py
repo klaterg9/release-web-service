@@ -11,7 +11,7 @@ import psutil
 
 from . import config, db, docker_mgr
 
-log = logging.getLogger("gws.collector")
+log = logging.getLogger("rws.collector")
 
 SSH_ACCEPT = re.compile(r"Accepted (\w+) for (\S+) from (\S+) port (\d+)")
 SSH_FAIL = re.compile(r"Failed (\w+) for (?:invalid user )?(\S+) from (\S+) port")
@@ -289,10 +289,10 @@ def _loop():
 def _docker_events():
     while True:
         try:
-            for ev in docker_mgr.client().events(decode=True, filters={"type": "container", "label": "gws=1"}):
+            for ev in docker_mgr.client().events(decode=True, filters={"type": "container", "label": "rws=1"}):
                 action = ev.get("Action") or ev.get("status")
                 attrs = ev.get("Actor", {}).get("Attributes", {})
-                u = attrs.get("gws.user")
+                u = attrs.get("rws.user")
                 if action in ("start", "die", "oom"):
                     extra = {"exit_code": attrs.get("exitCode")} if action == "die" else {}
                     db.log_event(f"container.{action}", username=u, actor="docker",

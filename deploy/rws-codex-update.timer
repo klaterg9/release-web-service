@@ -1,5 +1,5 @@
 [Unit]
-Description=GWS: daily check for a new Codex CLI
+Description=RWS: daily check for a new Codex CLI
 
 [Timer]
 OnCalendar=*-*-* 04:30:00 Asia/Seoul

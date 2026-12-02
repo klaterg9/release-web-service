@@ -396,6 +396,6 @@ function exportCsv() {
     lines.push([q(m.group), q(m.label), q(m.unit), ...tot.flatMap((v, i) => [+v.toFixed(3), +per[i].toFixed(3)]), ...ch].join(','));
   }
   const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `gws-compare-${tsToDate(Math.floor(Date.now() / 1000))}.csv` });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `rws-compare-${tsToDate(Math.floor(Date.now() / 1000))}.csv` });
   document.body.appendChild(a); a.click(); a.remove();
 }

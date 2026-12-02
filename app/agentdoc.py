@@ -14,15 +14,15 @@ from urllib.parse import urlparse
 
 from . import brand, config, db, docker_mgr, images, proxy
 
-log = logging.getLogger("gws.agentdoc")
+log = logging.getLogger("rws.agentdoc")
 
-BEGIN = "<!-- GWS:BEGIN — 포털이 자동으로 갱신하는 구역입니다. 이 구역 밖에 자유롭게 작성하세요. -->"
-END = "<!-- GWS:END -->"
+BEGIN = "<!-- RWS:BEGIN — 포털이 자동으로 갱신하는 구역입니다. 이 구역 밖에 자유롭게 작성하세요. -->"
+END = "<!-- RWS:END -->"
 TARGETS = ["~/AGENTS.md", "~/CLAUDE.md", "~/.codex/AGENTS.md"]
 # Earlier locations: the block is removed (user text kept) so agents don't read it twice.
 RETIRED = ["~/.claude/CLAUDE.md", "~/VIBELAB.md"]
-# The older path keeps working so an opt-out made before the GWS rename still holds.
-OPT_OUT = ["~/.config/gws/no-agent-sync", "~/.config/vibelab/no-agent-sync"]
+# Older paths keep working so an opt-out made before the GWS/RWS renames still holds.
+OPT_OUT = ["~/.config/rws/no-agent-sync", "~/.config/gws/no-agent-sync", "~/.config/vibelab/no-agent-sync"]
 
 
 def _mb(v: int) -> str:
@@ -116,7 +116,7 @@ def render(username: str) -> str:
 
 ## 실행·확인
 - SSH 를 끊어도 서버가 계속 돌도록 `tmux` 안에서 실행한다: `tmux new -s app` → 실행 → `Ctrl+B` `D` 로 빠져나오기, 복귀는 `tmux attach -t app`.
-- **배포한 앱은 반드시 `~/.gws/autostart` 에 실행 명령을 등록한다.** 서버가 재부팅되거나 인스턴스가 재시작되면 손으로 띄운 프로세스는 모두 꺼지고, 이 파일에 적힌 명령만 자동으로 다시 실행된다. 한 줄에 명령 하나, `#` 은 주석이다. 예: `cd ~/myapp && node server.js`, `cd ~/site && python3 -m http.server 3000 --bind 0.0.0.0 --directory dist`. 개발 서버가 아니라 배포용 명령을 적는다. 자동 실행된 앱은 `tmux attach -t autostart` 로 볼 수 있다 (창마다 앱 하나).
+- **배포한 앱은 반드시 `~/.rws/autostart` 에 실행 명령을 등록한다.** 서버가 재부팅되거나 인스턴스가 재시작되면 손으로 띄운 프로세스는 모두 꺼지고, 이 파일에 적힌 명령만 자동으로 다시 실행된다. 한 줄에 명령 하나, `#` 은 주석이다. 예: `cd ~/myapp && node server.js`, `cd ~/site && python3 -m http.server 3000 --bind 0.0.0.0 --directory dist`. 개발 서버가 아니라 배포용 명령을 적는다. 자동 실행된 앱은 `tmux attach -t autostart` 로 볼 수 있다 (창마다 앱 하나).
 - 내부 확인: prefix 제거 주소는 `curl -i http://localhost:<포트>/`, prefix 유지 주소는 경로까지 포함해 `curl -i http://localhost:<포트>/{username}.../`
 - 공개 확인: 위 표의 공개 URL 을 브라우저나 `curl -I` 로 연다. 502 페이지가 나오면 앱이 꺼져 있거나 0.0.0.0/포트가 다른 것이다.
 - GitHub 에 push 할 때는 SSH 주소(`git@github.com:아이디/저장소.git`)를 쓴다. `~/.ssh/id_ed25519` 키가 없거나 `Permission denied (publickey)` 가 나오면, 사용자에게 포털의 **SSH 키 설정 › 서버 → GitHub** 안내를 따라 키를 등록하라고 알려준다. 개인 키를 출력하거나 다른 곳에 복사하지 않는다.
@@ -131,7 +131,7 @@ home = os.path.expanduser("~")
 if any(os.path.exists(os.path.expanduser(p)) for p in d["opt_out"]):
     sys.exit(0)
 block = d["begin"] + "\n" + d["body"].rstrip() + "\n" + d["end"]
-pat = re.compile(r"<!-- (?:GWS|VIBELAB):BEGIN.*?<!-- (?:GWS|VIBELAB):END -->", re.S)  # VIBELAB: pre-rename block
+pat = re.compile(r"<!-- (?:RWS|GWS|VIBELAB):BEGIN.*?<!-- (?:RWS|GWS|VIBELAB):END -->", re.S)  # GWS/VIBELAB: pre-rename blocks
 for path in map(os.path.expanduser, d["retired"]):
     if not os.path.isfile(path):
         continue

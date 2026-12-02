@@ -5,10 +5,10 @@ Images are added from the admin console in three ways, each run as a background 
   pull    pulled from a registry (`ghcr.io/org/img:tag`; private ones need `docker login` as root)
   upload  a `docker save` archive (.tar / .tar.gz) uploaded through the console
 
-Before an image can be used it must pass check(): GWS drives the container from outside
+Before an image can be used it must pass check(): RWS drives the container from outside
 (account creation by the entrypoint, chpasswd, sshd_config hardening, tmux autostart), so an
 image has to follow the workspace contract in workspace/Dockerfile + entrypoint.sh. The easiest
-way is to build on top of it: `FROM gws-workspace:basic`.
+way is to build on top of it: `FROM rws-workspace:basic`.
 """
 import logging
 import re
@@ -23,14 +23,14 @@ from docker.errors import APIError, ImageNotFound, NotFound
 
 from . import config, db
 
-log = logging.getLogger("gws.images")
+log = logging.getLogger("rws.images")
 
 KEY_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$")
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 UPLOAD_DIR = config.APP_DATA / "uploads"
-CUSTOM_REPO = "gws-custom"          # pulled / uploaded images are tagged gws-custom:<key>
-CHECK_USER, CHECK_UID = "gwscheck", 2999
+CUSTOM_REPO = "rws-custom"          # pulled / uploaded images are tagged rws-custom:<key>
+CHECK_USER, CHECK_UID = "rwscheck", 2999
 
 jobs: dict[str, dict] = {}          # job id -> {kind, key, status, message, started, finished}
 _jobs_lock = threading.Lock()
@@ -159,12 +159,12 @@ def remove(key: str, delete_docker_image: bool = True):
         raise ImageError("새 계정의 기본 이미지로 설정되어 있습니다. 설정에서 기본 이미지를 바꾼 뒤 삭제하세요.")
     if u["users"]:
         raise ImageError(f"이 이미지를 쓰는 계정이 있습니다: {', '.join(u['users'])}. 먼저 다른 이미지로 바꾸세요.")
-    running = [c.name for c in _client().containers.list(all=True, filters={"label": "gws=1"})
+    running = [c.name for c in _client().containers.list(all=True, filters={"label": "rws=1"})
                if c.attrs.get("Config", {}).get("Image") == r["ref"]]
     if running:
         raise ImageError(f"이 이미지로 만들어진 컨테이너가 남아 있습니다: {', '.join(running)}")
     db.ex("DELETE FROM images WHERE key=?", (key,))
-    # Only remove docker images GWS created itself; a 'tag' image belongs to whoever built it.
+    # Only remove docker images RWS created itself; a 'tag' image belongs to whoever built it.
     if delete_docker_image and r["ref"].startswith(CUSTOM_REPO + ":"):
         try:
             _client().images.remove(r["ref"])
@@ -187,14 +187,15 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
     arch = img.attrs.get("Architecture", "")
     if arch and host_arch and {"x86_64": "amd64", "aarch64": "arm64"}.get(host_arch, host_arch) != arch:
         return False, f"아키텍처가 맞지 않습니다 (이미지 {arch}, 서버 {host_arch})."
-    name = f"gwscheck-{secrets.token_hex(4)}"
+    name = f"rwscheck-{secrets.token_hex(4)}"
     cont = None
     try:
         cont = c.containers.run(
             image_ref, name=name, detach=True, network_mode="none",
-            environment={"GWS_USER": CHECK_USER, "GWS_UID": str(CHECK_UID), "TZ": config.TZ},
-            tmpfs={"/etc/ssh/gws_keys": "", f"/home/{CHECK_USER}": ""},
-            mem_limit="512m", pids_limit=256, init=True, labels={"gws.check": "1"})
+            environment={"RWS_USER": CHECK_USER, "RWS_UID": str(CHECK_UID), "TZ": config.TZ,
+                         "GWS_USER": CHECK_USER, "GWS_UID": str(CHECK_UID)},
+            tmpfs={"/etc/ssh/rws_keys": "", "/etc/ssh/gws_keys": "", f"/home/{CHECK_USER}": ""},
+            mem_limit="512m", pids_limit=256, init=True, labels={"rws.check": "1"})
         deadline = time.time() + timeout
         while True:
             cont.reload()
@@ -208,7 +209,7 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
                 return False, f"{timeout}초 안에 sshd 가 실행되지 않았습니다. 엔트리포인트가 마지막에 sshd -D 를 실행해야 합니다."
             time.sleep(1)
         probes = {
-            "계정 생성 (GWS_USER/GWS_UID)": f"id -u {CHECK_USER} | grep -qx {CHECK_UID}",
+            "계정 생성 (RWS_USER/RWS_UID)": f"id -u {CHECK_USER} | grep -qx {CHECK_UID}",
             "bash": "command -v bash",
             "chpasswd": "command -v chpasswd",
             "sudo": "command -v sudo",
@@ -216,7 +217,8 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
             "python3 (AI 환경 설명 갱신)": "command -v python3",
             "sed·mktemp·cmp": "command -v sed && command -v mktemp && command -v cmp",
             "/etc/ssh/sshd_config": "test -f /etc/ssh/sshd_config",
-            "호스트 키 (/etc/ssh/gws_keys)": "test -f /etc/ssh/gws_keys/ssh_host_ed25519_key",
+            "호스트 키 (/etc/ssh/rws_keys)": "test -f /etc/ssh/rws_keys/ssh_host_ed25519_key"
+                                            " || test -f /etc/ssh/gws_keys/ssh_host_ed25519_key",
         }
         missing = [label for label, cmd in probes.items()
                    if cont.exec_run(["sh", "-c", cmd + " >/dev/null 2>&1"]).exit_code != 0]
@@ -284,7 +286,7 @@ def start_job(kind: str, key: str, fn, actor: str, event: str = "admin.image_add
             with _jobs_lock:
                 _key_locks.discard(key)
 
-    threading.Thread(target=run, name=f"gws-image-{kind}-{key}", daemon=True).start()
+    threading.Thread(target=run, name=f"rws-image-{kind}-{key}", daemon=True).start()
     return jobs[jid]
 
 
@@ -331,7 +333,7 @@ def add_from_pull(key, label, tool_, image_ref, actor):
         local = f"{CUSTOM_REPO}:{key}"
         img.tag(CUSTOM_REPO, key)
         if not had_before and tag:
-            # keep only GWS's own name, so deleting the entry later frees the space
+            # keep only RWS's own name, so deleting the entry later frees the space
             _client().images.remove(image_ref, noprune=True)
         try:
             _register(key, label, tool_, local, "pull", progress)
@@ -349,7 +351,7 @@ def upload_path() -> Path:
 
 def check_upload_space(size: int):
     if size > config.IMAGE_UPLOAD_MAX_MB * 1024 * 1024:
-        raise ImageError(f"파일이 너무 큽니다 (최대 {config.IMAGE_UPLOAD_MAX_MB}MB, GWS_IMAGE_UPLOAD_MAX_MB).")
+        raise ImageError(f"파일이 너무 큽니다 (최대 {config.IMAGE_UPLOAD_MAX_MB}MB, RWS_IMAGE_UPLOAD_MAX_MB).")
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(UPLOAD_DIR).free
     # the archive, plus roughly its unpacked size again inside Docker's storage on the same volume
@@ -393,7 +395,7 @@ def add_from_upload(key, label, tool_, archive: Path, actor):
             img = _client().images.get(loaded[0])
             local = f"{CUSTOM_REPO}:{key}"
             img.tag(CUSTOM_REPO, key)
-            for t in tags:                  # keep only GWS's own name for what this upload added
+            for t in tags:                  # keep only RWS's own name for what this upload added
                 if t not in existed and t != local:
                     _client().images.remove(t, noprune=True)
             try:

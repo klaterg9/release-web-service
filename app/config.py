@@ -1,8 +1,8 @@
-"""Static configuration for the GWS control plane.
+"""Static configuration for the RWS control plane.
 
-Every value an installation may need to change is read from the environment (GWS_*).
+Every value an installation may need to change is read from the environment (RWS_*).
 Values can also be put in a `.env` file at the project root (or the file named by
-GWS_ENV_FILE); variables already set in the environment win. See `.env.example`.
+RWS_ENV_FILE); variables already set in the environment win. See `.env.example`.
 """
 import ipaddress
 import os
@@ -26,7 +26,11 @@ def _load_env_file(path: Path) -> None:
         os.environ.setdefault(key, val)
 
 
-_load_env_file(Path(os.environ.get("GWS_ENV_FILE", BASE_DIR / ".env")))
+_load_env_file(Path(os.environ.get("RWS_ENV_FILE") or os.environ.get("GWS_ENV_FILE") or BASE_DIR / ".env"))
+# Installations from before the RWS rename used GWS_* names; they still count when RWS_* is unset.
+for _k, _v in list(os.environ.items()):
+    if _k.startswith("GWS_"):
+        os.environ.setdefault("RWS_" + _k[4:], _v)
 
 
 def _env_int(name: str, default: int) -> int:
@@ -34,37 +38,37 @@ def _env_int(name: str, default: int) -> int:
 
 STATIC_DIR = BASE_DIR / "static"
 
-DATA_MOUNT = Path(os.environ.get("GWS_DATA_MOUNT", "/srv/gws-data"))
+DATA_MOUNT = Path(os.environ.get("RWS_DATA_MOUNT", "/srv/rws-data"))
 APP_DATA = DATA_MOUNT / "app"
-DB_PATH = APP_DATA / "gws.db"
+DB_PATH = APP_DATA / "rws.db"
 HOMES_DIR = DATA_MOUNT / "homes"
 HOSTKEYS_DIR = DATA_MOUNT / "hostkeys"
 
-NGINX_PROXY_CONF = Path(os.environ.get("GWS_NGINX_PROXY_CONF", "/etc/nginx/gws/proxies.conf"))
-NGINX_PROXY_LOG = Path(os.environ.get("GWS_NGINX_PROXY_LOG", "/var/log/nginx/gws_proxy.log"))
+NGINX_PROXY_CONF = Path(os.environ.get("RWS_NGINX_PROXY_CONF", "/etc/nginx/rws/proxies.conf"))
+NGINX_PROXY_LOG = Path(os.environ.get("RWS_NGINX_PROXY_LOG", "/var/log/nginx/rws_proxy.log"))
 
-TZ = os.environ.get("GWS_TZ", "Asia/Seoul")   # time zone inside workspaces (also a build arg of the images)
+TZ = os.environ.get("RWS_TZ", "Asia/Seoul")   # time zone inside workspaces (also a build arg of the images)
 
 # Site name shown in the portal, page titles and student guides (admins can change it in the console).
-BRAND = os.environ.get("GWS_BRAND", "RWS").strip() or "RWS"
+BRAND = os.environ.get("RWS_BRAND", "RWS").strip() or "RWS"
 
 # Public hostname of the portal (no scheme). Used for links, SSH host and the Host header check.
-SITE_DOMAIN = os.environ.get("GWS_DOMAIN", "localhost")
-LISTEN_PORT = _env_int("GWS_PORT", 8100)   # control plane (uvicorn) port on 127.0.0.1
+SITE_DOMAIN = os.environ.get("RWS_DOMAIN", "localhost")
+LISTEN_PORT = _env_int("RWS_PORT", 8100)   # control plane (uvicorn) port on 127.0.0.1
 # Secure session cookie: "auto" (default) = only when the request came in over https,
 # "1" = always (portal behind https only), "0" = never (plain-http lab network).
-COOKIE_MODE = os.environ.get("GWS_COOKIE_SECURE", "auto").strip().lower()
+COOKIE_MODE = os.environ.get("RWS_COOKIE_SECURE", "auto").strip().lower()
 if COOKIE_MODE not in ("auto", "1", "0"):
-    raise ValueError("GWS_COOKIE_SECURE must be auto, 1 or 0")
-COOKIE_NAME_SECURE, COOKIE_NAME_PLAIN = "__Host-gws_session", "gws_session"
+    raise ValueError("RWS_COOKIE_SECURE must be auto, 1 or 0")
+COOKIE_NAME_SECURE, COOKIE_NAME_PLAIN = "__Host-rws_session", "rws_session"
 SESSION_TTL_HOURS = 12
 
-USER_COUNT = _env_int("GWS_USER_COUNT", 19)   # accounts user00 .. user{USER_COUNT-1}
+USER_COUNT = _env_int("RWS_USER_COUNT", 19)   # accounts user00 .. user{USER_COUNT-1}
 if not 1 <= USER_COUNT <= 100:
-    raise ValueError("GWS_USER_COUNT must be between 1 and 100 (usernames are userNN)")
+    raise ValueError("RWS_USER_COUNT must be between 1 and 100 (usernames are userNN)")
 USERNAMES = [f"user{i:02d}" for i in range(USER_COUNT)]
 # Initial value of the student default password; admins change it in the console (auth.default_password()).
-DEFAULT_USER_PASSWORD = os.environ.get("GWS_DEFAULT_PASSWORD", "change-me")
+DEFAULT_USER_PASSWORD = os.environ.get("RWS_DEFAULT_PASSWORD", "change-me")
 INSECURE_DEFAULT_PASSWORDS = {"change-me", "password", "123456", "1234"}
 MAX_EXTRA_PROXIES = 3
 
@@ -75,23 +79,23 @@ APP_RELEASE_NOTES = "계정 비활성화·활성화, 활성 계정 메모리 일
 # Built-in workspace images (built from workspace/Dockerfile), seeded into the images table.
 # Admins add more in the console (app/images.py); users.image holds the key.
 BUILTIN_IMAGES = {
-    "codex": {"ref": "gws-workspace:codex", "label": "Codex 실습 (Codex CLI 포함)", "tool": "codex"},
-    "basic": {"ref": "gws-workspace:basic", "label": "기본 (Claude Code 실습용)", "tool": "claude"},
+    "codex": {"ref": "rws-workspace:codex", "label": "Codex 실습 (Codex CLI 포함)", "tool": "codex"},
+    "basic": {"ref": "rws-workspace:basic", "label": "기본 (Claude Code 실습용)", "tool": "claude"},
 }
-IMAGE_UPLOAD_MAX_MB = _env_int("GWS_IMAGE_UPLOAD_MAX_MB", 8192)   # docker save archives from the console
-NETWORK = os.environ.get("GWS_NETWORK", "gws-net")
-BRIDGE_IFACE = os.environ.get("GWS_BRIDGE_IFACE", "gws-br0")
-NETWORK_MTU = os.environ.get("GWS_NETWORK_MTU", "1400")   # below the host NIC MTU; 1400 is safe on most clouds
-SUBNET = os.environ.get("GWS_SUBNET", "172.30.0.0/24")
+IMAGE_UPLOAD_MAX_MB = _env_int("RWS_IMAGE_UPLOAD_MAX_MB", 8192)   # docker save archives from the console
+NETWORK = os.environ.get("RWS_NETWORK", "rws-net")
+BRIDGE_IFACE = os.environ.get("RWS_BRIDGE_IFACE", "rws-br0")
+NETWORK_MTU = os.environ.get("RWS_NETWORK_MTU", "1400")   # below the host NIC MTU; 1400 is safe on most clouds
+SUBNET = os.environ.get("RWS_SUBNET", "172.30.0.0/24")
 _SUBNET_NET = ipaddress.ip_network(SUBNET)
-GATEWAY = os.environ.get("GWS_GATEWAY", str(_SUBNET_NET[1]))
+GATEWAY = os.environ.get("RWS_GATEWAY", str(_SUBNET_NET[1]))
 if _SUBNET_NET.num_addresses < 10 + USER_COUNT + 1:
-    raise ValueError(f"GWS_SUBNET {SUBNET} is too small for {USER_COUNT} accounts")
-CONTAINER_PREFIX = "gws-"
-UID_BASE = _env_int("GWS_UID_BASE", 2000)
-QUOTA_PROJECT_BASE = _env_int("GWS_QUOTA_PROJECT_BASE", 1000)
+    raise ValueError(f"RWS_SUBNET {SUBNET} is too small for {USER_COUNT} accounts")
+CONTAINER_PREFIX = "rws-"
+UID_BASE = _env_int("RWS_UID_BASE", 2000)
+QUOTA_PROJECT_BASE = _env_int("RWS_QUOTA_PROJECT_BASE", 1000)
 
-HOST_RESERVE_MB = _env_int("GWS_HOST_RESERVE_MB", 1536)  # RAM kept for the host (OS, docker, nginx, control plane)
+HOST_RESERVE_MB = _env_int("RWS_HOST_RESERVE_MB", 1536)  # RAM kept for the host (OS, docker, nginx, control plane)
 
 
 def host_mem_mb() -> int:
@@ -119,15 +123,15 @@ def mem_max_mb() -> int:
 
 # Defaults; admins can change these in the settings page.
 DEFAULT_SETTINGS = {
-    "ssh_host": os.environ.get("GWS_SSH_HOST", SITE_DOMAIN),
-    "site_url": os.environ.get("GWS_SITE_URL", f"https://{SITE_DOMAIN}"),
+    "ssh_host": os.environ.get("RWS_SSH_HOST", SITE_DOMAIN),
+    "site_url": os.environ.get("RWS_SITE_URL", f"https://{SITE_DOMAIN}"),
     "default_home_quota_mb": 1024,
     "default_rootfs_mb": 512,
     "default_mem_mb": fair_mem_mb(),
     "default_cpus": 1.0,
-    "default_proxy_port": _env_int("GWS_DEFAULT_PROXY_PORT", 3000),
+    "default_proxy_port": _env_int("RWS_DEFAULT_PROXY_PORT", 3000),
     "default_image": "codex",
-    "ssh_port_start": _env_int("GWS_SSH_PORT_START", 50000),   # user00; userNN gets start + NN
+    "ssh_port_start": _env_int("RWS_SSH_PORT_START", 50000),   # user00; userNN gets start + NN
     "notice": "",
     "brand_name": BRAND,
     "logo_file": "",        # file under APP_DATA/brand, set by uploading a logo in the console

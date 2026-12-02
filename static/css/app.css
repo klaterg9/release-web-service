@@ -1,4 +1,4 @@
-/* GWS console — AWS console–inspired design system.
+/* RWS console — AWS console–inspired design system.
    Spacing scale is strictly 4px based: 4 8 12 16 20 24 32 40. */
 :root {
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;

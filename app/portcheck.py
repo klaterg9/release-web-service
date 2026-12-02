@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import config, db, docker_mgr
 
-PROBE = b"GWSPROBE "
+PROBE = b"RWSPROBE "
 TIMEOUT = 4.0
 _lock = threading.Lock()
 

@@ -8,7 +8,7 @@
 # Options
 #   --domain NAME      public hostname of the portal (can also be set later in the console)
 #   --data-size GB     size of the XFS data volume image to create (default 40)
-#   --data-image PATH  where to put the volume image (default /var/lib/gws-xfs.img)
+#   --data-image PATH  where to put the volume image (default /var/lib/rws-xfs.img)
 #   --skip-images      do not build the workspace images now (build later from the console)
 #   --dry-run          print the steps, change nothing
 #   -y, --yes          do not ask before changing Docker's data directory
@@ -16,8 +16,8 @@
 # Safe to run again: every step checks what is already in place. See docs/install.md.
 set -euo pipefail
 
-GWS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-DOMAIN="" DATA_SIZE=40 DATA_IMG=/var/lib/gws-xfs.img SKIP_IMAGES=0 DRY=0 YES=0
+RWS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+DOMAIN="" DATA_SIZE=40 DATA_IMG=/var/lib/rws-xfs.img SKIP_IMAGES=0 DRY=0 YES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --domain) DOMAIN="$2"; shift ;;
@@ -42,9 +42,11 @@ command -v apt-get >/dev/null || die "this script supports Debian/Ubuntu (apt). 
 [[ "$DATA_SIZE" =~ ^[0-9]+$ ]] || die "--data-size must be a number of GB"
 
 # Settings already in .env win over defaults (DATA_MOUNT, PORT, ...).
-if [ -f "$GWS_DIR/.env" ]; then set -a; . "$GWS_DIR/.env"; set +a; fi
-DATA="${GWS_DATA_MOUNT:-/srv/gws-data}"
-PORT="${GWS_PORT:-8100}"
+if [ -f "$RWS_DIR/.env" ]; then set -a; . "$RWS_DIR/.env"; set +a; fi
+# Settings from before the RWS rename (GWS_*) still count when the RWS_* name is unset.
+for _v in $(compgen -A variable GWS_); do _n="RWS_${_v#GWS_}"; [ -n "${!_n+x}" ] || export "$_n=${!_v}"; done
+DATA="${RWS_DATA_MOUNT:-/srv/rws-data}"
+PORT="${RWS_PORT:-8100}"
 
 # ---------------------------------------------------------------------------
 say "1/8 packages (docker, nginx, python venv, xfsprogs)"
@@ -100,10 +102,10 @@ else
     read -r -p "   continue? [y/N] " a; [ "$a" = y ] || [ "$a" = Y ] || die "stopped. Re-run with --yes to skip this question."
   fi
   if [ "$DRY" = 1 ]; then
-    info "[dry-run] set data-root=$DATA/docker, storage-driver=overlay2, mtu=${GWS_NETWORK_MTU:-1400} in /etc/docker/daemon.json; restart docker"
+    info "[dry-run] set data-root=$DATA/docker, storage-driver=overlay2, mtu=${RWS_NETWORK_MTU:-1400} in /etc/docker/daemon.json; restart docker"
   else
     mkdir -p /etc/docker
-    python3 - "$DATA/docker" "${GWS_NETWORK_MTU:-1400}" <<'PY'
+    python3 - "$DATA/docker" "${RWS_NETWORK_MTU:-1400}" <<'PY'
 import json, os, sys
 p = "/etc/docker/daemon.json"
 d = json.load(open(p)) if os.path.exists(p) and os.path.getsize(p) else {}
@@ -118,72 +120,72 @@ fi
 
 # ---------------------------------------------------------------------------
 say "4/8 Python environment"
-if [ -x "$GWS_DIR/.venv/bin/uvicorn" ]; then
+if [ -x "$RWS_DIR/.venv/bin/uvicorn" ]; then
   info "already set up (.venv)"
 else
-  run python3 -m venv "$GWS_DIR/.venv"
+  run python3 -m venv "$RWS_DIR/.venv"
 fi
-run "$GWS_DIR/.venv/bin/pip" install -q -r "$GWS_DIR/requirements.txt"
+run "$RWS_DIR/.venv/bin/pip" install -q -r "$RWS_DIR/requirements.txt"
 
 # ---------------------------------------------------------------------------
 say "5/8 settings file (.env)"
-if [ -f "$GWS_DIR/.env" ]; then
+if [ -f "$RWS_DIR/.env" ]; then
   info "keeping existing .env"
-  [ -z "$DOMAIN" ] || info "note: --domain ignored because .env exists (change GWS_DOMAIN there or in the console)"
+  [ -z "$DOMAIN" ] || info "note: --domain ignored because .env exists (change RWS_DOMAIN there or in the console)"
 else
   [ -n "$DOMAIN" ] || DOMAIN=$(hostname -f 2>/dev/null || hostname)
   pw=$(python3 -c 'import secrets; print(secrets.token_urlsafe(9))')
   if [ "$DRY" = 1 ]; then
-    info "[dry-run] create .env with GWS_DOMAIN=$DOMAIN and a random GWS_DEFAULT_PASSWORD"
+    info "[dry-run] create .env with RWS_DOMAIN=$DOMAIN and a random RWS_DEFAULT_PASSWORD"
   else
-    sed -e "s#^GWS_DOMAIN=.*#GWS_DOMAIN=$DOMAIN#" -e "s#^GWS_DEFAULT_PASSWORD=.*#GWS_DEFAULT_PASSWORD=$pw#" \
-      "$GWS_DIR/.env.example" > "$GWS_DIR/.env"
-    chmod 600 "$GWS_DIR/.env"
+    sed -e "s#^RWS_DOMAIN=.*#RWS_DOMAIN=$DOMAIN#" -e "s#^RWS_DEFAULT_PASSWORD=.*#RWS_DEFAULT_PASSWORD=$pw#" \
+      "$RWS_DIR/.env.example" > "$RWS_DIR/.env"
+    chmod 600 "$RWS_DIR/.env"
     info "created .env (domain $DOMAIN). Student default password: $pw (change it in the console)"
   fi
 fi
 
 # ---------------------------------------------------------------------------
 say "6/8 nginx site + systemd units"
-run "$GWS_DIR/scripts/render-deploy.sh" --install
+run "$RWS_DIR/scripts/render-deploy.sh" --install
 
 # ---------------------------------------------------------------------------
 say "7/8 workspace images"
 if [ "$SKIP_IMAGES" = 1 ]; then
   info "skipped (--skip-images): build them in the console › 초기 설정 › 이미지 빌드"
 else
-  BA=(--build-arg "BRAND=${GWS_BRAND:-RWS}" --build-arg "APT_MIRROR=${GWS_APT_MIRROR:-}" --build-arg "TZ=${GWS_TZ:-Asia/Seoul}")
+  BA=(--build-arg "BRAND=${RWS_BRAND:-RWS}" --build-arg "APT_MIRROR=${RWS_APT_MIRROR:-}" --build-arg "TZ=${RWS_TZ:-Asia/Seoul}")
   for t in basic codex; do
-    if docker image inspect "gws-workspace:$t" >/dev/null 2>&1; then
-      info "gws-workspace:$t exists"
+    if docker image inspect "rws-workspace:$t" >/dev/null 2>&1; then
+      info "rws-workspace:$t exists"
     else
-      info "building gws-workspace:$t (several minutes)"
-      run docker build -q --target "$t" -t "gws-workspace:$t" "${BA[@]}" "$GWS_DIR/workspace"
+      info "building rws-workspace:$t (several minutes)"
+      run docker build -q --target "$t" -t "rws-workspace:$t" "${BA[@]}" "$RWS_DIR/workspace"
     fi
   done
 fi
 
 # ---------------------------------------------------------------------------
 say "8/8 start the portal"
-run systemctl enable --now gws gws-codex-update.timer
+run systemctl enable --now rws rws-codex-update.timer
 if [ "$DRY" = 1 ]; then exit 0; fi
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login" 2>/dev/null && break
   sleep 1
 done
-curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login" || die "the portal did not answer on 127.0.0.1:$PORT. Check: sudo tail -50 $DATA/app/gws.log"
+curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login" || die "the portal did not answer on 127.0.0.1:$PORT. Check: sudo tail -50 $DATA/app/rws.log"
 
-pw=$(grep -ho "initial password: [^ ]*" "$DATA/app/gws.log" 2>/dev/null | tail -1 | cut -d' ' -f3 || true)
-set -a; . "$GWS_DIR/.env"; set +a
+pw=$(grep -ho "initial password: [^ ]*" "$DATA/app/rws.log" 2>/dev/null | tail -1 | cut -d' ' -f3 || true)
+set -a; . "$RWS_DIR/.env"; set +a
 cat <<EOF
 
 $(printf '\033[32m')Done.$(printf '\033[0m') Open the portal and finish in 관리 콘솔 › 초기 설정:
 
-   http://${GWS_DOMAIN:-<server address>}/admin/setup   (or https:// once TLS is set up)
-   admin password: ${pw:-<set by GWS_ADMIN_PASSWORD, or see $DATA/app/gws.log>}
+   http://${RWS_DOMAIN:-<server address>}/admin/setup   (or https:// once TLS is set up)
+   admin password: ${pw:-<set by RWS_ADMIN_PASSWORD, or see $DATA/app/rws.log>}
 
 Still to do outside this server (docs/install.md):
-   - DNS: point ${GWS_DOMAIN:-your domain} at this server
+   - DNS: point ${RWS_DOMAIN:-your domain} at this server
    - HTTPS: a TLS gateway in front, or certbot on this nginx
    - firewall / router: open 80, 443 and the SSH ports shown in 초기 설정
 EOF

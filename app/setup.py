@@ -83,7 +83,7 @@ def checks(req_scheme: str = "") -> list[dict]:
                      "설치된 nginx/systemd 파일이 현재 템플릿과 다릅니다 (포트·업로드 한도·HTTPS 처리 등). 적용하면 nginx 를 검사한 뒤 다시 읽습니다. 실패하면 이전 파일로 되돌립니다.",
                      fix=None if code == 0 else {"action": "install_deploy", "label": "설정 적용"}))
 
-    code, enabled = _sh(["systemctl", "is-enabled", "gws-codex-update.timer"])
+    code, enabled = _sh(["systemctl", "is-enabled", "rws-codex-update.timer"])
     out.append(_item("timer", "server", "Codex 이미지 자동 업데이트", "ok" if enabled == "enabled" else "warn",
                      "매일 04:30 새 Codex CLI 확인" if enabled == "enabled" else "타이머가 꺼져 있습니다 (선택 사항).",
                      fix=None if enabled == "enabled" else {"action": "enable_timer", "label": "켜기"}))
@@ -173,7 +173,7 @@ def fail_count() -> int:
 
 def _build_images(progress):
     env_args = []
-    for arg, env in (("APT_MIRROR", "GWS_APT_MIRROR"), ("TZ", "GWS_TZ")):
+    for arg, env in (("APT_MIRROR", "RWS_APT_MIRROR"), ("TZ", "RWS_TZ")):
         if os.environ.get(env) is not None:
             env_args += ["--build-arg", f"{arg}={os.environ[env]}"]
     env_args += ["--build-arg", f"BRAND={brand.name()}"]
@@ -206,7 +206,7 @@ def run_fix(action: str, actor: str):
     if action == "install_deploy":
         return images.start_job("deploy", "nginx", _install_deploy, actor, "admin.setup_install_deploy")
     if action == "enable_timer":
-        code, msg = _sh(["systemctl", "enable", "--now", "gws-codex-update.timer"])
+        code, msg = _sh(["systemctl", "enable", "--now", "rws-codex-update.timer"])
         if code != 0:
             raise ValueError("타이머를 켜지 못했습니다: " + msg[-300:])
         db.log_event("admin.setup_enable_timer", actor=actor)

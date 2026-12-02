@@ -116,7 +116,7 @@ if ! shopt -oq posix; then
   fi
 fi
 
-# --- GWS ---
+# --- RWS ---
 export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
 export TZ=Asia/Seoul
 alias ll='ls -alF'

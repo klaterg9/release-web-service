@@ -7,7 +7,7 @@ import secrets
 
 from . import config, db
 
-log = logging.getLogger("gws.auth")
+log = logging.getLogger("rws.auth")
 
 PBKDF2_ROUNDS = 240_000
 LOCK_THRESHOLD = 10
@@ -64,12 +64,12 @@ def seed_accounts():
     t = db.now()
     s = db.get_settings()
     if not db.q1("SELECT 1 FROM users WHERE username='admin'"):
-        # First run only: GWS_ADMIN_PASSWORD, or a random one written once to the log.
+        # First run only: RWS_ADMIN_PASSWORD, or a random one written once to the log.
         # Either way the admin must pick a new password on first login.
-        pw = os.environ.get("GWS_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
+        pw = os.environ.get("RWS_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
         db.ex("INSERT INTO users(username, role, password_hash, must_change, approved, created_at) "
               "VALUES('admin', 'admin', ?, 1, 1, ?)", (hash_password(pw), t))
-        if "GWS_ADMIN_PASSWORD" not in os.environ:
+        if "RWS_ADMIN_PASSWORD" not in os.environ:
             log.warning("created admin account with initial password: %s (change it on first login)", pw)
     for i, u in enumerate(config.USERNAMES):
         if db.q1("SELECT 1 FROM users WHERE username=?", (u,)):

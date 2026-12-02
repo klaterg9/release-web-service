@@ -1,6 +1,6 @@
 """Site name and logo: defaults from the environment, overridable in the admin console.
 
-The name defaults to GWS_BRAND (or "RWS"). An uploaded logo replaces the built-in mark in
+The name defaults to RWS_BRAND (or "RWS"). An uploaded logo replaces the built-in mark in
 the top bar and the favicon on every page; it is stored under APP_DATA/brand and served at
 /brand/logo.
 """

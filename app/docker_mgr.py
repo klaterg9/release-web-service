@@ -157,8 +157,8 @@ def _create(username, user):
     })
     host_config = client().api.create_host_config(
         port_bindings={22: ("0.0.0.0", user["ssh_port"])},
-        binds={str(hd): {"bind": f"/home/{username}", "mode": "rw"},
-               str(kd): {"bind": "/etc/ssh/gws_keys", "mode": "rw"}},
+        binds=[f"{hd}:/home/{username}:rw", f"{kd}:/etc/ssh/rws_keys:rw",
+               f"{kd}:/etc/ssh/gws_keys:rw"],   # gws_keys: images built before the RWS rename
         mem_limit=f"{user['mem_mb']}m",
         memswap_limit=f"{user['mem_mb']}m",
         nano_cpus=int(float(user["cpus"]) * 1e9),
@@ -171,9 +171,10 @@ def _create(username, user):
     )
     client().api.create_container(
         images.ref(user["image"]), name=config.container_name(username), hostname=username,
-        environment={"GWS_USER": username, "GWS_UID": str(uid), "TZ": config.TZ},
+        environment={"RWS_USER": username, "RWS_UID": str(uid), "TZ": config.TZ,
+                     "GWS_USER": username, "GWS_UID": str(uid)},   # GWS_*: images from before the rename
         ports=[22], host_config=host_config, networking_config=networking,
-        labels={"gws": "1", "gws.user": username},
+        labels={"rws": "1", "rws.user": username},
     )
 
 
@@ -188,10 +189,10 @@ _HARDEN_SCRIPT = r"""
 set -e
 f=/etc/ssh/sshd_config
 tmp=$(mktemp)
-{ printf '# GWS-HARDEN BEGIN (managed by the GWS control plane)\n'
+{ printf '# RWS-HARDEN BEGIN (managed by the RWS control plane)\n'
   printf 'AllowUsers %s\nMaxAuthTries 3\nLoginGraceTime 20\nMaxStartups 10:30:30\n' "$1"
-  printf '# GWS-HARDEN END\n'
-  sed '/^# GWS-HARDEN BEGIN/,/^# GWS-HARDEN END/d' "$f"; } > "$tmp"
+  printf '# RWS-HARDEN END\n'
+  sed '/^# RWS-HARDEN BEGIN/,/^# RWS-HARDEN END/d' "$f"; } > "$tmp"
 sshd -t -f "$tmp"
 if ! cmp -s "$tmp" "$f"; then
   cat "$tmp" > "$f"
@@ -318,14 +319,15 @@ def logs(username, tail=300) -> str:
 
 # ---- app autostart --------------------------------------------------------
 # Apps students launch by hand (tmux, nohup) die with the container, e.g. on a host reboot.
-# ~/.gws/autostart lists one shell command per line ('#' comments allowed); each runs in its own
+# ~/.rws/autostart lists one shell command per line ('#' comments allowed); each runs in its own
 # window of the tmux session "autostart" as the student, so `tmux attach -t autostart` shows it.
 
 AUTOSTART_SESSION = "autostart"
 AUTOSTART_RECENT_SEC = 900   # control-plane boot only catches up on containers started this recently
 
 _AUTOSTART_SCRIPT = r"""
-f="$HOME/.gws/autostart"
+f="$HOME/.rws/autostart"
+[ -f "$f" ] || f="$HOME/.gws/autostart"   # location before the RWS rename
 [ -f "$f" ] || { echo "none"; exit 0; }
 s="$1"
 if tmux has-session -t "=$s" 2>/dev/null; then echo "already"; exit 0; fi
@@ -349,7 +351,7 @@ echo "started $n"
 
 
 def run_autostart(username) -> str:
-    """Start the student's ~/.gws/autostart commands unless the session already exists."""
+    """Start the student's ~/.rws/autostart commands unless the session already exists."""
     _wait_user_ready(username)
     r = _run(["docker", "exec", "-u", username, "-e", f"HOME=/home/{username}", "-w", f"/home/{username}",
               config.container_name(username), "bash", "-c", _AUTOSTART_SCRIPT, "bash", AUTOSTART_SESSION],
@@ -367,15 +369,15 @@ def _autostart_safe(username):
         run_autostart(username)
     except Exception:
         import logging
-        logging.getLogger("gws").exception("autostart failed for %s", username)
+        logging.getLogger("rws").exception("autostart failed for %s", username)
 
 
 def autostart_recent():
     """After a control-plane restart: catch up on workspaces that started while it was down."""
     import datetime as dt
     now = dt.datetime.now(dt.timezone.utc)
-    for c in client().containers.list(filters={"label": "gws=1", "status": "running"}):
-        u = c.labels.get("gws.user")
+    for c in client().containers.list(filters={"label": "rws=1", "status": "running"}):
+        u = c.labels.get("rws.user")
         started = c.attrs.get("State", {}).get("StartedAt", "")
         try:
             t = dt.datetime.fromisoformat(started[:26].rstrip("Z") + "+00:00")
@@ -389,21 +391,21 @@ def watch_starts():
     """Run autostart whenever a workspace container starts (reboot, restart policy, console)."""
     import logging
     import time
-    log = logging.getLogger("gws")
+    log = logging.getLogger("rws")
 
     def loop():
         while True:
             try:
                 events = docker.from_env(timeout=None).events(
-                    decode=True, filters={"type": "container", "event": "start", "label": "gws=1"})
+                    decode=True, filters={"type": "container", "event": "start", "label": "rws=1"})
                 for ev in events:
-                    u = (ev.get("Actor", {}).get("Attributes", {}) or {}).get("gws.user")
+                    u = (ev.get("Actor", {}).get("Attributes", {}) or {}).get("rws.user")
                     if u in config.USERNAMES:
                         threading.Thread(target=_autostart_safe, args=(u,), daemon=True).start()
             except Exception:
                 log.exception("docker event watch failed; retrying")
             time.sleep(3)
-    threading.Thread(target=loop, name="gws-autostart-watch", daemon=True).start()
+    threading.Thread(target=loop, name="rws-autostart-watch", daemon=True).start()
 
 
 def image_info() -> dict:

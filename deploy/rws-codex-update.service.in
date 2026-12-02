@@ -1,13 +1,13 @@
 # Template: rendered by scripts/render-deploy.sh.
 [Unit]
-Description=GWS: rebuild the Codex workspace image when a new Codex CLI is released
+Description=RWS: rebuild the Codex workspace image when a new Codex CLI is released
 After=network-online.target docker.service
 Requires=docker.service
-RequiresMountsFor=@GWS_DATA_MOUNT@
+RequiresMountsFor=@RWS_DATA_MOUNT@
 
 [Service]
 Type=oneshot
 # Add --apply to also move idle workspaces onto the new image (see scripts/update-codex.sh).
-ExecStart=@GWS_DIR@/scripts/update-codex.sh
+ExecStart=@RWS_DIR@/scripts/update-codex.sh
 TimeoutStartSec=1h
 Nice=10

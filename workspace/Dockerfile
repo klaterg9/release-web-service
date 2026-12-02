@@ -1,6 +1,6 @@
 # Two workspace images share one base:
-#   docker build --target basic -t gws-workspace:basic .   (기본 · Claude Code 실습용)
-#   docker build --target codex -t gws-workspace:codex .   (Codex CLI 포함)
+#   docker build --target basic -t rws-workspace:basic .   (기본 · Claude Code 실습용)
+#   docker build --target codex -t rws-workspace:codex .   (Codex CLI 포함)
 #   --build-arg APT_MIRROR=http://mirror.kakao.com  use a nearby apt mirror (default: official); TZ sets the time zone;
 #   --build-arg BRAND=<name>  site name in the login banner (default RWS).
 FROM ubuntu:22.04 AS base
@@ -17,12 +17,12 @@ RUN if [ -n "$APT_MIRROR" ]; then sed -i "s#http://archive.ubuntu.com#$APT_MIRRO
  && apt-get clean && rm -rf /var/lib/apt/lists/* /root/.npm \
  && ln -sf /usr/share/zoneinfo/${TZ} /etc/localtime \
  && rm -f /etc/ssh/ssh_host_* /etc/update-motd.d/* /etc/legal \
- && mkdir -p /run/sshd /etc/ssh/gws_keys
+ && mkdir -p /run/sshd /etc/ssh/rws_keys
 COPY sshd_config /etc/ssh/sshd_config
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY skel/ /etc/skel/
 COPY motd /etc/motd
-# Site name in the login banner (scripts/update-codex.sh passes GWS_BRAND from .env).
+# Site name in the login banner (scripts/update-codex.sh passes RWS_BRAND from .env).
 ARG BRAND=RWS
 RUN sed -i "s/@BRAND@/${BRAND}/g" /etc/motd
 RUN chmod 755 /usr/local/bin/entrypoint.sh

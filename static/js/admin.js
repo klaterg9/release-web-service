@@ -250,6 +250,7 @@ function distributeMemory(d, names) {
    Instances list
    ===================================================================== */
 const selected = new Set();
+let selAnchor = null;   // last row clicked; Shift+click or middle-click selects up to here
 let listFilter = 'all';
 let listQuery = '';
 
@@ -265,7 +266,7 @@ async function pageInstances(_, alive) {
       ${s.pending_requests ? `<div class="alert warning">${ICONS.alert}<div class="alert-body"><div class="alert-title">승인 요청 ${s.pending_requests}건</div><div>로그인 후 승인을 기다리는 학생이 있습니다. <button class="btn btn-sm mt-2" id="approveRequested">요청한 계정 모두 승인</button></div></div></div>` : ''}
       <div class="grid grid-6" id="tiles"></div>
       <div class="container">
-        <div class="container-header"><div><h2>계정 및 인스턴스 <span class="counter" id="cnt"></span></h2><div class="sub">SSH 호스트: <span class="mono">${esc(data.ssh_host)}</span> · 10초마다 자동 갱신</div></div>
+        <div class="container-header"><div><h2>계정 및 인스턴스 <span class="counter" id="cnt"></span></h2><div class="sub">SSH 호스트: <span class="mono">${esc(data.ssh_host)}</span> · 10초마다 자동 갱신 · 휠 클릭 또는 Shift+클릭으로 범위 선택</div></div>
           <div class="actions"><button class="btn btn-icon" id="refresh" title="새로고침">${ICONS.refresh}</button><button class="btn" id="distMemBtn" title="선택한 계정(없으면 모든 활성 계정)의 메모리를 한 번에 설정">메모리 분배</button>${actionMenu('__selected__', null, '선택 항목 작업')}</div></div>
         <div class="table-tools">
           <div class="search grow">${ICONS.search}<input class="input" id="q" placeholder="사용자 이름, 포트, 이미지, 메모로 검색" value="${esc(listQuery)}"></div>
@@ -318,7 +319,31 @@ async function pageInstances(_, alive) {
         <td class="num">${actionMenu(u.username, u, '작업').replace('class="btn "', 'class="btn btn-sm"')}</td>
       </tr>`).join('') : `<tr><td colspan="13"><div class="table-empty"><strong>일치하는 인스턴스가 없습니다</strong>필터나 검색어를 변경하세요.</div></td></tr>`}</tbody>`;
     $('#selAll').onchange = (e) => { rows.forEach((u) => e.target.checked ? selected.add(u.username) : selected.delete(u.username)); renderTable(d); };
-    $$('[data-sel]').forEach((c) => (c.onchange = () => { c.checked ? selected.add(c.dataset.sel) : selected.delete(c.dataset.sel); renderTable(d); }));
+    // Select every visible row between the anchor and `name` (inclusive).
+    const selectRange = (name) => {
+      const names = rows.map((u) => u.username);
+      const a = names.indexOf(selAnchor), b = names.indexOf(name);
+      if (a < 0 || b < 0) selected.add(name);
+      else names.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((n) => selected.add(n));
+      selAnchor = name;
+      renderTable(d);
+    };
+    $$('[data-sel]').forEach((c) => (c.onclick = (e) => {
+      const n = c.dataset.sel;
+      if (e.shiftKey && selAnchor) return selectRange(n);
+      c.checked ? selected.add(n) : selected.delete(n);
+      selAnchor = n;
+      renderTable(d);
+    }));
+    // Middle (wheel) click on a row: range-select from the last clicked row (no autoscroll, no new tab).
+    const tbl = $('#tbl');
+    tbl.onmousedown = (e) => { if (e.button === 1 && e.target.closest('tr[data-user]')) e.preventDefault(); };
+    tbl.onauxclick = (e) => {
+      const tr = e.button === 1 && e.target.closest('tr[data-user]');
+      if (!tr) return;
+      e.preventDefault();
+      selectRange(tr.dataset.user);
+    };
   };
   let current = data;
   renderTiles(data); renderTable(data);
@@ -717,7 +742,7 @@ async function pageEvents(_, alive) {
   $('#user').onchange = (e) => { username = e.target.value; sync(); };
   $('#refresh').onclick = () => load(false);
   $('#more').onclick = () => load(true);
-  $('#csv').onclick = () => download(`/api/admin/events.csv?type=${encodeURIComponent(type)}&username=${encodeURIComponent(username)}`, 'gws-events.csv').catch((e) => flash('error', e.message));
+  $('#csv').onclick = () => download(`/api/admin/events.csv?type=${encodeURIComponent(type)}&username=${encodeURIComponent(username)}`, 'rws-events.csv').catch((e) => flash('error', e.message));
   await load(false);
 }
 
@@ -765,8 +790,8 @@ async function pageAnalytics(_, alive) {
   barChart($('#aDaily'), { labels, datasets: [{ label: '포털 로그인', data: a.daily.map((d) => d.web) }, { label: 'SSH 접속', data: a.daily.map((d) => d.ssh), color: '#ec7211' }] });
   barChart($('#aProxy'), { labels, datasets: [{ label: '요청 수', data: a.daily.map((d) => d.proxy), color: '#1d8102' }] });
   $$('#days button').forEach((b) => (b.onclick = () => { anaDays = +b.dataset.d; navigate(location.pathname, false); }));
-  $('#csv').onclick = () => download('/api/admin/events.csv', 'gws-events.csv').catch((e) => flash('error', e.message));
-  $('#json').onclick = () => download('/api/admin/export', 'gws-export.json').catch((e) => flash('error', e.message));
+  $('#csv').onclick = () => download('/api/admin/events.csv', 'rws-events.csv').catch((e) => flash('error', e.message));
+  $('#json').onclick = () => download('/api/admin/export', 'rws-export.json').catch((e) => flash('error', e.message));
 }
 
 /* =====================================================================
@@ -782,7 +807,7 @@ async function pageSettings(_, alive) {
         <div class="container-header"><div><h2>사이트 이름 · 로고</h2><div class="sub">상단 바, 페이지 제목, 브라우저 탭 아이콘, 학생 AI 환경 설명에 쓰입니다. 바꾼 뒤 페이지를 새로고침하면 반영됩니다.</div></div></div>
         <div class="container-body">
           <div class="form-row">
-            <div class="field"><label>사이트 이름</label><input class="input" name="brand_name" maxlength="20" value="${esc(s.brand_name)}"><span class="hint">기본값 ${esc(s.brand_default)} (GWS_BRAND)</span></div>
+            <div class="field"><label>사이트 이름</label><input class="input" name="brand_name" maxlength="20" value="${esc(s.brand_name)}"><span class="hint">기본값 ${esc(s.brand_default)} (RWS_BRAND)</span></div>
             <div class="field"><label>로고</label>
               <div style="display:flex;align-items:center;gap:12px">
                 <span class="brand-mark ${s.logo_url ? 'has-logo' : ''}" id="logoPrev" style="width:40px;height:40px;flex:none">${s.logo_url ? `<img src="${esc(s.logo_url)}" alt="">` : ICONS.logo}</span>
@@ -882,13 +907,13 @@ async function pageImages(_, alive) {
         <div class="table-wrap"><table class="table"><thead><tr><th>이름</th><th>Docker 이미지</th><th>AI 도구</th><th>추가 방식</th><th class="num">크기</th><th>검사</th><th class="num">사용 계정</th><th></th></tr></thead><tbody id="imgBody"></tbody></table></div>
       </div>
       <div class="alert">${ICONS.info}<div class="alert-body"><strong>이미지 조건</strong> — 포털이 컨테이너 안에서 계정을 만들고 SSH 를 관리하므로, 이미지는 <code>workspace/Dockerfile</code> 의 규칙을 따라야 합니다. 가장 쉬운 방법은 기본 이미지를 바탕으로 만드는 것입니다:
-        <pre class="mono text-sm mt-2">FROM gws-workspace:basic
+        <pre class="mono text-sm mt-2">FROM rws-workspace:basic
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk</pre>
         <details class="mt-2"><summary><strong>직접 만드는 이미지의 필수 조건</strong> (자세한 내용: <code>docs/workspace-image.md</code>)</summary>
         <ul style="margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px">
           <li><strong>아키텍처</strong>: 서버와 같아야 함 (맥에서 빌드 시 <code>--platform linux/amd64</code>).</li>
-          <li><strong>엔트리포인트</strong> (root 로, 시작할 때마다): <code>GWS_USER</code>·<code>GWS_UID</code> 로 계정 생성 (UID=GID, 홈 <code>/home/$GWS_USER</code>, bash, <code>sudo</code> 그룹) → 홈에 <code>/etc/skel</code> 복사 → <code>/etc/ssh/gws_keys/</code> 에 호스트 키 생성 → 마지막에 <code>exec /usr/sbin/sshd -D -e</code>.</li>
-          <li><strong>sshd_config</strong>: <code>Port 22</code>, <code>HostKey /etc/ssh/gws_keys/…</code>, <code>PasswordAuthentication yes</code>, <code>UsePAM yes</code>, PID 파일 <code>/run/sshd.pid</code>. 포털이 맨 앞에 <code>AllowUsers</code> 등을 넣고 <code>sshd -t</code> 후 다시 읽게 합니다.</li>
+          <li><strong>엔트리포인트</strong> (root 로, 시작할 때마다): <code>RWS_USER</code>·<code>RWS_UID</code> 로 계정 생성 (UID=GID, 홈 <code>/home/$RWS_USER</code>, bash, <code>sudo</code> 그룹) → 홈에 <code>/etc/skel</code> 복사 → <code>/etc/ssh/rws_keys/</code> 에 호스트 키 생성 → 마지막에 <code>exec /usr/sbin/sshd -D -e</code>.</li>
+          <li><strong>sshd_config</strong>: <code>Port 22</code>, <code>HostKey /etc/ssh/rws_keys/…</code>, <code>PasswordAuthentication yes</code>, <code>UsePAM yes</code>, PID 파일 <code>/run/sshd.pid</code>. 포털이 맨 앞에 <code>AllowUsers</code> 등을 넣고 <code>sshd -t</code> 후 다시 읽게 합니다.</li>
           <li><strong>필수 프로그램</strong>: bash, sudo, chpasswd, tmux, python3, sed·mktemp·cmp·pgrep, openssh-server.</li>
           <li><strong>금지</strong>: <code>USER</code> 를 root 외로 변경, <code>/home</code> 에 미리 파일 넣기 (학생 디스크가 덮음 → <code>/etc/skel</code> 사용).</li>
           <li><strong>AI 도구</strong>: Codex CLI 가 든 이미지는 Codex, 아니면 Claude Code 로 지정 → 학생 시작 가이드가 바뀝니다.</li>
@@ -938,7 +963,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk<
     $$('[data-del]').forEach((b) => (b.onclick = async () => {
       const im = data.images.find((x) => x.key === b.dataset.del);
       const ok = await modal({ title: `이미지 삭제 — ${im.label}`, danger: true, confirmText: '삭제',
-        body: `<p>목록에서 <code>${esc(im.key)}</code> 를 지웁니다.${im.ref.startsWith('gws-custom:') ? ' 포털이 받아 둔 Docker 이미지도 함께 삭제됩니다.' : ' 서버의 Docker 이미지 <code>' + esc(im.ref) + '</code> 는 남겨 둡니다.'}</p>`,
+        body: `<p>목록에서 <code>${esc(im.key)}</code> 를 지웁니다.${im.ref.startsWith('rws-custom:') ? ' 포털이 받아 둔 Docker 이미지도 함께 삭제됩니다.' : ' 서버의 Docker 이미지 <code>' + esc(im.ref) + '</code> 는 남겨 둡니다.'}</p>`,
         onConfirm: () => api('DELETE', `/api/admin/images/${im.key}`) });
       if (ok) { flash('success', '삭제했습니다.'); await loadImages(); refresh(); }
     }));
@@ -1066,7 +1091,7 @@ async function pageSetup(_, alive) {
         </div>
       </form>
       <div id="suGroups" class="stack"></div>
-      <div class="container"><div class="container-header"><div><h2>서버 설정값 (.env)</h2><div class="sub">이 값들은 서버의 <code>.env</code> 에서만 바꿀 수 있고, 바꾼 뒤 <code>sudo scripts/render-deploy.sh --install && sudo systemctl restart gws</code> 가 필요합니다. 자세한 내용: <code>docs/install.md</code></div></div></div>
+      <div class="container"><div class="container-header"><div><h2>서버 설정값 (.env)</h2><div class="sub">이 값들은 서버의 <code>.env</code> 에서만 바꿀 수 있고, 바꾼 뒤 <code>sudo scripts/render-deploy.sh --install && sudo systemctl restart rws</code> 가 필요합니다. 자세한 내용: <code>docs/install.md</code></div></div></div>
         <div class="container-body"><div class="kv" style="--cols:4" id="suEnv"></div></div></div>
     </div>`;
   const f = $('#setupForm');
@@ -1106,7 +1131,7 @@ async function pageSetup(_, alive) {
     $$('[data-fix]').forEach((b) => (b.onclick = async () => {
       const action = b.dataset.fix;
       if (action === 'build_images' && !(await modal({ title: '기본 이미지 빌드', confirmText: '빌드 시작',
-        body: '<p><code>gws-workspace:basic</code> 과 <code>gws-workspace:codex</code> 를 이 서버에서 빌드합니다. 10분 정도 걸리고 그동안 서버가 바빠집니다. 이미 실행 중인 학생 컨테이너는 그대로이고, 다음에 다시 만들어질 때 새 이미지가 쓰입니다.</p>' }))) return;
+        body: '<p><code>rws-workspace:basic</code> 과 <code>rws-workspace:codex</code> 를 이 서버에서 빌드합니다. 10분 정도 걸리고 그동안 서버가 바빠집니다. 이미 실행 중인 학생 컨테이너는 그대로이고, 다음에 다시 만들어질 때 새 이미지가 쓰입니다.</p>' }))) return;
       if (action === 'install_deploy' && !(await modal({ title: 'nginx · systemd 설정 적용', confirmText: '적용',
         body: '<p>현재 <code>.env</code> 값으로 nginx 사이트 설정과 systemd 유닛을 다시 만들어 설치합니다. <code>nginx -t</code> 검사에 실패하면 이전 파일로 되돌리고, 통과하면 nginx 를 다시 읽습니다 (접속은 끊기지 않음). 포트를 바꿨다면 적용 후 제어 서버도 재시작해야 합니다.</p>' }))) return;
       b.disabled = true;
@@ -1118,8 +1143,8 @@ async function pageSetup(_, alive) {
     }));
   };
   const e = data.env;
-  $('#suEnv').innerHTML = [kv('학생 계정 수', `${e.user_count}개 <span class="muted">GWS_USER_COUNT</span>`), kv('제어 서버 포트', `${e.port} <span class="muted">GWS_PORT</span>`),
-    kv('데이터 볼륨', `<span class="mono">${esc(e.data_mount)}</span>`), kv('Secure 쿠키', `${esc(e.cookie_mode)} <span class="muted">GWS_COOKIE_SECURE</span>`)].join('');
+  $('#suEnv').innerHTML = [kv('학생 계정 수', `${e.user_count}개 <span class="muted">RWS_USER_COUNT</span>`), kv('제어 서버 포트', `${e.port} <span class="muted">RWS_PORT</span>`),
+    kv('데이터 볼륨', `<span class="mono">${esc(e.data_mount)}</span>`), kv('Secure 쿠키', `${esc(e.cookie_mode)} <span class="muted">RWS_COOKIE_SECURE</span>`)].join('');
   const refresh = async () => { const d = await api('GET', '/api/admin/setup'); if (!alive()) return; data = d; draw(); };
   fill(); draw();
   f.onsubmit = async (ev) => {

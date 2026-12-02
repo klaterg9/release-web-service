@@ -1,13 +1,13 @@
 #!/bin/bash
 # Workspace container entrypoint: provisions the student account, then runs sshd.
 set -e
-U="${GWS_USER:?GWS_USER required}"
-UID_="${GWS_UID:-2000}"
+U="${RWS_USER:-${GWS_USER:?RWS_USER required}}"
+UID_="${RWS_UID:-${GWS_UID:-2000}}"
 H="/home/$U"
 
 # Host keys live on a bind mount so they survive reset/recreation.
-[ -f /etc/ssh/gws_keys/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/gws_keys/ssh_host_ed25519_key
-[ -f /etc/ssh/gws_keys/ssh_host_rsa_key ] || ssh-keygen -q -t rsa -b 3072 -N '' -f /etc/ssh/gws_keys/ssh_host_rsa_key
+[ -f /etc/ssh/rws_keys/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/rws_keys/ssh_host_ed25519_key
+[ -f /etc/ssh/rws_keys/ssh_host_rsa_key ] || ssh-keygen -q -t rsa -b 3072 -N '' -f /etc/ssh/rws_keys/ssh_host_rsa_key
 
 if ! id "$U" >/dev/null 2>&1; then
   groupadd -g "$UID_" "$U"

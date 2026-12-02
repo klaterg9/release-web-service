@@ -4,7 +4,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>';
 let rows = [];
 let checkedAt = 0;
-let sort = (() => { try { return localStorage.getItem('gws-rl-sort') || 'name'; } catch { return 'name'; } })();
+let sort = (() => { try { return localStorage.getItem('rws-rl-sort') || 'name'; } catch { return 'name'; } })();
 const pending = new Set();   // proxy ids with a like request in flight
 
 async function load() {
@@ -79,7 +79,7 @@ $('#sort').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]');
   if (!b) return;
   sort = b.dataset.sort;
-  try { localStorage.setItem('gws-rl-sort', sort); } catch {}
+  try { localStorage.setItem('rws-rl-sort', sort); } catch {}
   render();
 });
 $('#q').addEventListener('input', render);

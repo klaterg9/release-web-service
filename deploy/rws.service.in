@@ -1,0 +1,22 @@
+# Template: rendered by scripts/render-deploy.sh (@RWS_DIR@, @RWS_DATA_MOUNT@ are filled in).
+[Unit]
+Description=RWS practice server control plane
+After=network-online.target docker.service
+Requires=docker.service
+RequiresMountsFor=@RWS_DATA_MOUNT@
+
+[Service]
+Type=simple
+WorkingDirectory=@RWS_DIR@
+Environment=PYTHONUNBUFFERED=1
+Environment=RWS_PORT=8100
+# Optional; values here override the defaults above (same file app/config.py reads).
+EnvironmentFile=-@RWS_DIR@/.env
+ExecStart=@RWS_DIR@/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port ${RWS_PORT} --workers 1 --proxy-headers --no-server-header
+Restart=always
+RestartSec=3
+StandardOutput=append:@RWS_DATA_MOUNT@/app/rws.log
+StandardError=append:@RWS_DATA_MOUNT@/app/rws.log
+
+[Install]
+WantedBy=multi-user.target
