@@ -113,6 +113,8 @@ if [ "$DST_DIR" != "$SRC_DIR" ]; then
 fi
 [ -f "$DST_DIR/.env" ] && run sed -i -E 's/^(#?)GWS_/\1RWS_/' "$DST_DIR/.env"
 [ -d /etc/nginx/gws ] && [ ! -e /etc/nginx/rws ] && run mv /etc/nginx/gws /etc/nginx/rws
+# the generated proxies.conf includes proxy_common.conf by absolute path
+[ -f /etc/nginx/rws/proxies.conf ] || [ "$DRY" = 1 ] && run sed -i 's#/etc/nginx/gws/#/etc/nginx/rws/#g' /etc/nginx/rws/proxies.conf
 run rm -f /etc/nginx/sites-enabled/gws
 [ -f /etc/nginx/sites-available/gws ] && run mv /etc/nginx/sites-available/gws "/etc/nginx/sites-available/gws.pre-rws"
 run rm -f /etc/systemd/system/gws.service /etc/systemd/system/gws-codex-update.service /etc/systemd/system/gws-codex-update.timer
