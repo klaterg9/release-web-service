@@ -68,7 +68,9 @@ DEFAULT_USER_PASSWORD = os.environ.get("GWS_DEFAULT_PASSWORD", "change-me")
 INSECURE_DEFAULT_PASSWORDS = {"change-me", "password", "123456", "1234"}
 MAX_EXTRA_PROXIES = 3
 
-APP_VERSION = "1.0.0"   # bump on each platform release; auto-registered for version comparison
+APP_VERSION = "1.1.0"   # bump on each platform release; auto-registered for version comparison
+# Notes stored with the auto-registered release (analytics.ensure_app_release); update with APP_VERSION.
+APP_RELEASE_NOTES = "계정 비활성화·활성화, 활성 계정 메모리 일괄 분배, 워크스페이스 이미지 목록에서 기본 이미지 지정"
 
 # Built-in workspace images (built from workspace/Dockerfile), seeded into the images table.
 # Admins add more in the console (app/images.py); users.image holds the key.
@@ -105,9 +107,14 @@ def mem_capacity_mb() -> int:
     return max(0, host_mem_mb() - HOST_RESERVE_MB)
 
 
-def fair_mem_mb() -> int:
-    """Largest 64MB-aligned limit that lets all USER_COUNT workspaces fit at once."""
-    return max(128, mem_capacity_mb() // USER_COUNT // 64 * 64)
+def fair_mem_mb(accounts: int | None = None) -> int:
+    """Largest 64MB-aligned limit that lets `accounts` (default USER_COUNT) workspaces fit at once."""
+    return max(128, mem_capacity_mb() // max(1, accounts or USER_COUNT) // 64 * 64)
+
+
+def mem_max_mb() -> int:
+    """Upper bound for one account's memory limit (a few accounts may take most of the host)."""
+    return max(8192, mem_capacity_mb() // 64 * 64)
 
 
 # Defaults; admins can change these in the settings page.

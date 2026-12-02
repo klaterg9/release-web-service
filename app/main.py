@@ -119,9 +119,27 @@ def api_session(req: Request):
 def require_user(s=Depends(api_session)):
     if s["role"] != "user":
         raise HTTPException(403, "학생 계정 전용 기능입니다.")
+    if s["disabled"]:
+        raise HTTPException(403, DISABLED_MSG)
     if s["must_change"]:
         raise HTTPException(403, "로그인 비밀번호를 먼저 변경해야 합니다.")
     return s
+
+
+DISABLED_MSG = "비활성화된 계정입니다. 관리자에게 문의하세요."
+
+
+def active_count() -> int:
+    """Student accounts that are not disabled (the memory budget is shared among these)."""
+    return db.q1("SELECT COUNT(*) n FROM users WHERE role='user' AND disabled=0")["n"]
+
+
+def allocated_mem_mb() -> int:
+    return db.q1("SELECT SUM(mem_mb) n FROM users WHERE role='user' AND disabled=0")["n"] or 0
+
+
+def fair_mem_mb() -> int:
+    return config.fair_mem_mb(active_count())
 
 
 def require_admin(s=Depends(api_session)):
@@ -248,6 +266,9 @@ def api_login(req: Request, body: dict = Body(...)):
                   (0 if locked else fc, locked, username))
         db.log_event("auth.login_failed", username=username[:32], ip=ip)
         raise HTTPException(401, "아이디 또는 비밀번호가 올바르지 않습니다.")
+    if u["role"] == "user" and u["disabled"]:
+        db.log_event("auth.login_disabled", username=username, ip=ip)
+        raise HTTPException(403, DISABLED_MSG)
     db.ex("UPDATE users SET failed_count=0, locked_until=NULL, last_login_at=? WHERE username=?", (t, username))
     # Students still on the shared default password must pick their own before using the portal.
     if u["role"] == "user" and not u["must_change"] and password == auth.default_password():
@@ -335,6 +356,7 @@ def instance_view(username: str, with_checks=False) -> dict:
         "username": username,
         "ssh_password": u["ssh_password"],
         "approved": bool(u["approved"]),
+        "disabled": bool(u["disabled"]),
         "requested_at": u["requested_at"],
         "approved_at": u["approved_at"],
         "last_login_at": u["last_login_at"],
@@ -355,8 +377,8 @@ def instance_view(username: str, with_checks=False) -> dict:
         "proxies": proxies,
         "agent_prompt": agentdoc.render(username),
         "max_extra_proxies": config.MAX_EXTRA_PROXIES,
-        "mem_budget": {"capacity_mb": config.mem_capacity_mb(), "fair_mb": config.fair_mem_mb(),
-                       "allocated_mb": db.q1("SELECT SUM(mem_mb) n FROM users WHERE role='user'")["n"] or 0},
+        "mem_budget": {"capacity_mb": config.mem_capacity_mb(), "fair_mb": fair_mem_mb(),
+                       "allocated_mb": allocated_mem_mb(), "max_mb": config.mem_max_mb()},
     }
 
 
@@ -590,6 +612,8 @@ def do_action(username: str, action: str, actor: str, ip: str):
     try:
         u = _user_or_404(username)
         if action == "approve":
+            if u["disabled"]:
+                raise ValueError("비활성화된 계정입니다. 먼저 활성화하세요.")
             # The pending request is handled; a later login opens a new one.
             db.ex("UPDATE users SET approved=1, approved_at=?, requested_at=NULL WHERE username=?", (db.now(), username))
             docker_mgr.start(username)
@@ -598,6 +622,15 @@ def do_action(username: str, action: str, actor: str, ip: str):
             db.ex("UPDATE users SET approved=0, requested_at=NULL WHERE username=?", (username,))
             docker_mgr.stop(username)
             proxy.apply()
+        elif action == "disable":
+            # Keeps files and settings; only switches the account off and frees its share of RAM.
+            db.ex("UPDATE users SET disabled=1, approved=0, requested_at=NULL WHERE username=?", (username,))
+            auth.delete_user_sessions(username)
+            docker_mgr.stop(username)
+            proxy.apply()
+        elif action == "enable":
+            # Back to "not approved": the admin approves it (or the student requests access) as usual.
+            db.ex("UPDATE users SET disabled=0, requested_at=NULL WHERE username=?", (username,))
         elif action in ("start", "restart"):
             if not u["approved"]:
                 raise ValueError("승인되지 않은 계정은 시작할 수 없습니다.")
@@ -651,7 +684,8 @@ def api_admin_overview(s=Depends(require_admin)):
         name = u["username"]
         m = metrics.get(name, {})
         items.append({
-            "username": name, "approved": bool(u["approved"]), "requested_at": u["requested_at"],
+            "username": name, "approved": bool(u["approved"]), "disabled": bool(u["disabled"]),
+            "requested_at": u["requested_at"],
             "last_login_at": u["last_login_at"], "last_ssh_at": u["last_ssh_at"], "note": u["note"],
             "ssh_port": u["ssh_port"], "ssh_public_port": u["ssh_public_port"], "private_ip": config.container_ip(name),
             "status": states.get(name, {}).get("status", "none"),
@@ -667,14 +701,16 @@ def api_admin_overview(s=Depends(require_admin)):
         "setup_fails": setup.fail_count(),
         "summary": {
             "total": len(items),
+            "active": sum(not i["disabled"] for i in items),
             "approved": sum(i["approved"] for i in items),
             "running": sum(i["status"] == "running" for i in items),
-            "pending_requests": sum((not i["approved"]) and bool(i["requested_at"]) for i in items),
+            "pending_requests": sum((not i["approved"]) and (not i["disabled"]) and bool(i["requested_at"]) for i in items),
             "ssh_sessions": sum(i["ssh_sessions"] for i in items),
             "quota_allocated_mb": sum(i["home_quota_mb"] for i in items if i["approved"]),
-            "mem_allocated_mb": sum(i["mem_mb"] for i in items),
+            "mem_allocated_mb": sum(i["mem_mb"] for i in items if not i["disabled"]),
             "mem_capacity_mb": config.mem_capacity_mb(),
-            "mem_fair_mb": config.fair_mem_mb(),
+            "mem_fair_mb": fair_mem_mb(),
+            "mem_max_mb": config.mem_max_mb(),
         },
         "host": collector.latest["host"],
         "ssh_host": st["ssh_host"],
@@ -711,7 +747,8 @@ def api_admin_set_password(username: str, req: Request, body: dict = Body(...), 
 def api_admin_bulk(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     action = str(body.get("action"))
     names = [n for n in body.get("usernames", []) if n in config.USERNAMES]
-    if action not in ("approve", "revoke", "start", "stop", "restart", "reset", "reset_password", "ssh_password", "kick"):
+    if action not in ("approve", "revoke", "disable", "enable", "start", "stop", "restart", "reset",
+                      "reset_password", "ssh_password", "kick"):
         raise ValueError("알 수 없는 작업입니다.")
     ip = client_ip(req)
 
@@ -750,7 +787,7 @@ def api_admin_update_user(username: str, req: Request, body: dict = Body(...), s
     if "rootfs_mb" in body:
         changes["rootfs_mb"] = max(256, min(int(body["rootfs_mb"]), 10240))
     if "mem_mb" in body:
-        changes["mem_mb"] = max(128, min(int(body["mem_mb"]), 8192))
+        changes["mem_mb"] = max(128, min(int(body["mem_mb"]), config.mem_max_mb()))
     if "cpus" in body:
         changes["cpus"] = max(0.1, min(float(body["cpus"]), 4.0))
     if "note" in body:
@@ -778,10 +815,45 @@ def api_admin_update_user(username: str, req: Request, body: dict = Body(...), s
     db.log_event("admin.update", username=username, actor=s["username"], ip=client_ip(req),
                  **{k: v for k, v in changes.items()})
     agentdoc.sync_async(username)
-    total = db.q1("SELECT SUM(mem_mb) n FROM users WHERE role='user'")["n"] or 0
-    over = total - config.mem_capacity_mb()
+    over = allocated_mem_mb() - config.mem_capacity_mb()
     return {"ok": True, "recreated": recreated,
             "warning": f"전체 메모리 할당이 수용량보다 {over}MB 많습니다 (동시에 모두 쓰면 호스트 메모리 부족)." if over > 0 else None}
+
+
+@app.post("/api/admin/memory/distribute")
+def api_admin_distribute_memory(req: Request, body: dict = Body(default={}), s=Depends(require_admin)):
+    """Set the memory limit of several active accounts at once (applied live to existing containers).
+    usernames: target accounts (default: every active account). mem_mb: limit for each; omitted =
+    what is left of the capacity after the other active accounts, split evenly among the targets."""
+    active = {u["username"]: u["mem_mb"] for u in
+              db.q("SELECT username, mem_mb FROM users WHERE role='user' AND disabled=0")}
+    names = sorted(n for n in (body.get("usernames") or active) if n in active)
+    if not names:
+        raise ValueError("메모리를 나눌 활성 계정이 없습니다.")
+    if body.get("mem_mb"):
+        mem = int(body["mem_mb"])
+    else:
+        others = sum(v for n, v in active.items() if n not in names)
+        mem = (config.mem_capacity_mb() - others) // len(names) // 64 * 64
+    mem = max(128, min(mem, config.mem_max_mb()))
+    failed = {}
+    for n in names:
+        old = active[n]
+        db.ex("UPDATE users SET mem_mb=? WHERE username=?", (mem, n))
+        try:
+            u = _user_or_404(n)
+            docker_mgr.apply_resources(n, mem, u["cpus"])
+        except Exception as e:   # e.g. new limit below what the container is using right now
+            db.ex("UPDATE users SET mem_mb=? WHERE username=?", (old, n))
+            failed[n] = str(e)[:200]
+    done = [n for n in names if n not in failed]
+    db.log_event("admin.memory_distribute", actor=s["username"], ip=client_ip(req), mem_mb=mem,
+                 usernames=done, failed=list(failed))
+    if done:
+        agentdoc.sync_async(*done)
+    over = allocated_mem_mb() - config.mem_capacity_mb()
+    return {"ok": True, "mem_mb": mem, "updated": done, "failed": failed,
+            "warning": f"전체 메모리 할당이 수용량보다 {over}MB 많습니다." if over > 0 else None}
 
 
 @app.post("/api/admin/ports/assign")
@@ -1084,7 +1156,7 @@ def api_export(s=Depends(require_admin)):
 
 @app.get("/api/admin/settings")
 def api_get_settings(s=Depends(require_admin)):
-    return {**db.get_settings(), "fair_mem_mb": config.fair_mem_mb(), "mem_capacity_mb": config.mem_capacity_mb(),
+    return {**db.get_settings(), "fair_mem_mb": fair_mem_mb(), "mem_capacity_mb": config.mem_capacity_mb(),
             "images": images.labels(), "brand_name": brand.name(), "logo_url": brand.logo_url(),
             "brand_default": config.BRAND, "logo_max_kb": brand.LOGO_MAX_BYTES // 1024}
 

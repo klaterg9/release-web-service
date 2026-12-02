@@ -87,6 +87,8 @@ const imageOptions = (cur) => Object.entries(IMAGES).map(([k, l]) => `<option va
 const ACTIONS = {
   approve: { label: '승인', done: '승인했습니다' },
   revoke: { label: '승인 취소', done: '승인을 취소했습니다', danger: true, confirm: '인스턴스가 중지되고 배포 주소가 비활성화됩니다. 파일은 유지됩니다.' },
+  disable: { label: '계정 비활성화', done: '비활성화했습니다', danger: true, confirm: '로그인이 막히고 인스턴스가 중지되며 배포 주소가 비활성화됩니다. <strong>파일과 설정은 유지</strong>되고, 이 계정의 메모리는 전체 할당에서 빠져 다른 계정에 나눠 줄 수 있습니다.' },
+  enable: { label: '계정 활성화', done: '활성화했습니다 (승인 대기 상태)' },
   start: { label: '시작', done: '시작했습니다' },
   stop: { label: '중지', done: '중지했습니다', confirm: '실행 중인 프로그램과 SSH 연결이 종료됩니다. 파일은 유지됩니다.' },
   restart: { label: '재시작', done: '재시작했습니다', confirm: '실행 중인 프로그램과 SSH 연결이 종료됩니다. 파일은 유지됩니다.' },
@@ -155,9 +157,10 @@ function actionItems(id, u) {
   const item = (k, cond = true) => `<button data-act="${k}" data-users="${esc(id)}" ${cond ? '' : 'disabled'} ${ACTIONS[k].danger ? 'class="danger"' : ''}>${ACTIONS[k].label}</button>`;
   const running = u ? u.status === 'running' : true;
   const approved = u ? u.approved : true;
+  const disabled = u ? u.disabled : false;
   return `<div class="group">인스턴스 상태</div>${item('start', !u || (approved && !running))}${item('stop', !u || running)}${item('restart', !u || (approved && running))}
-      <div class="sep"></div><div class="group">계정</div>${item('approve', !u || !approved)}${item('set_image')}${item('set_password', !!u)}${item('reset_password')}${item('ssh_password')}${item('kick')}
-      <div class="sep"></div>${item('revoke', !u || approved)}${item('reset')}`;
+      <div class="sep"></div><div class="group">계정</div>${item('approve', !u || (!approved && !disabled))}${item('set_image')}${item('set_password', !!u)}${item('reset_password')}${item('ssh_password')}${item('kick')}
+      <div class="sep"></div>${item('revoke', !u || approved)}${item(disabled ? 'enable' : 'disable', true)}${u ? '' : item('enable')}${item('reset')}`;
 }
 function actionMenu(id, u, label = '작업', primary = false) {
   return `<div class="dropdown"><button class="btn ${primary ? 'btn-primary' : ''}" data-dropdown>${label}${ICONS.caret}</button>
@@ -204,6 +207,45 @@ document.addEventListener('click', (e) => {
   runAction(b.dataset.act, names, () => navigate(location.pathname, false));
 });
 
+const approvalBadge = (u) => u.disabled ? '<span class="badge red">비활성</span>'
+  : u.approved ? '<span class="badge green">승인됨</span>' : '<span class="badge">미승인</span>';
+
+/* Set the memory limit of several active accounts at once (default: split what is free evenly). */
+function distributeMemory(d, names) {
+  const active = d.users.filter((u) => !u.disabled);
+  const targets = (names && names.length ? active.filter((u) => names.includes(u.username)) : active);
+  if (!targets.length) return flash('info', '메모리를 나눌 활성 계정이 없습니다.');
+  const tset = new Set(targets.map((u) => u.username));
+  const others = active.filter((u) => !tset.has(u.username)).reduce((a, u) => a + u.mem_mb, 0);
+  const cap = d.summary.mem_capacity_mb, max = d.summary.mem_max_mb;
+  const even = Math.max(128, Math.min(max, Math.floor((cap - others) / targets.length / 64) * 64));
+  const preview = () => {
+    const v = +$('#distMem').value || 0;
+    const total = others + v * targets.length;
+    $('#distHint').innerHTML = total > cap
+      ? `<span style="color:var(--error)">전체 할당 ${total}MB · 수용량 ${cap}MB 초과 (${total - cap}MB)</span>`
+      : `전체 할당 ${total} / ${cap}MB · 계정당 최대 ${max}MB`;
+  };
+  const disabledN = d.users.length - active.length;
+  modal({
+    title: `메모리 일괄 설정 — ${targets.length}개 계정`, confirmText: '적용',
+    body: `<p>${names && names.length ? '선택한 활성 계정' : '모든 활성 계정'}의 메모리 한도를 같은 값으로 바꿉니다. 실행 중인 컨테이너에도 <strong>재시작 없이 바로 적용</strong>됩니다.
+        ${disabledN ? `비활성 계정 ${disabledN}개는 계산에서 빠집니다.` : ''}</p>
+      <p class="text-muted text-sm">${targets.map((u) => esc(u.username)).join(', ')}</p>
+      <div class="field mt-4"><label>계정당 메모리 (MB)</label><input class="input" id="distMem" type="number" step="64" min="128" max="${max}" value="${even}">
+        <span class="hint" id="distHint"></span><span class="hint">균등 분배 값: ${even}MB (호스트 수용량 ${cap}MB${others ? ` − 다른 활성 계정 ${others}MB` : ''})</span></div>`,
+    onConfirm: async () => {
+      const r = await api('POST', '/api/admin/memory/distribute', { usernames: targets.map((u) => u.username), mem_mb: +$('#distMem').value });
+      const failed = Object.entries(r.failed || {});
+      if (failed.length) flash('error', `일부 실패 (현재 사용량보다 낮게 줄일 수 없음 등): ${failed.map(([n, e]) => `${n} — ${e}`).join('; ')}`, 10000);
+      flash(failed.length ? 'info' : 'success', `${r.updated.length}개 계정의 메모리를 ${r.mem_mb}MB로 설정했습니다.`);
+      if (r.warning) flash('error', r.warning, 10000);
+      navigate(location.pathname, false);
+    },
+  });
+  setTimeout(() => { preview(); $('#distMem').oninput = preview; });
+}
+
 /* =====================================================================
    Instances list
    ===================================================================== */
@@ -224,11 +266,11 @@ async function pageInstances(_, alive) {
       <div class="grid grid-6" id="tiles"></div>
       <div class="container">
         <div class="container-header"><div><h2>계정 및 인스턴스 <span class="counter" id="cnt"></span></h2><div class="sub">SSH 호스트: <span class="mono">${esc(data.ssh_host)}</span> · 10초마다 자동 갱신</div></div>
-          <div class="actions"><button class="btn btn-icon" id="refresh" title="새로고침">${ICONS.refresh}</button>${actionMenu('__selected__', null, '선택 항목 작업')}</div></div>
+          <div class="actions"><button class="btn btn-icon" id="refresh" title="새로고침">${ICONS.refresh}</button><button class="btn" id="distMemBtn" title="선택한 계정(없으면 모든 활성 계정)의 메모리를 한 번에 설정">메모리 분배</button>${actionMenu('__selected__', null, '선택 항목 작업')}</div></div>
         <div class="table-tools">
           <div class="search grow">${ICONS.search}<input class="input" id="q" placeholder="사용자 이름, 포트, 이미지, 메모로 검색" value="${esc(listQuery)}"></div>
           <div class="segmented" id="filter">
-            ${[['all', '전체'], ['running', '실행 중'], ['requested', '승인 요청'], ['approved', '승인됨'], ['unapproved', '미승인']].map(([k, l]) => `<button data-f="${k}" class="${listFilter === k ? 'active' : ''}">${l}</button>`).join('')}
+            ${[['all', '전체'], ['running', '실행 중'], ['requested', '승인 요청'], ['approved', '승인됨'], ['unapproved', '미승인'], ['disabled', '비활성']].map(([k, l]) => `<button data-f="${k}" class="${listFilter === k ? 'active' : ''}">${l}</button>`).join('')}
           </div>
           <span class="text-muted text-sm" id="selInfo"></span>
         </div>
@@ -238,12 +280,12 @@ async function pageInstances(_, alive) {
   const renderTiles = (d) => {
     const s = d.summary, h = d.host;
     $('#tiles').innerHTML = [
-      metric('승인된 계정', `${s.approved}<small>/ ${s.total}</small>`),
+      metric('승인된 계정', `${s.approved}<small>/ ${s.active}</small>`, s.active < s.total ? `활성 ${s.active} · 비활성 ${s.total - s.active}` : ''),
       metric('실행 중', `${s.running}<small>개</small>`),
       metric('승인 요청', `${s.pending_requests}<small>건</small>`),
       metric('활성 SSH 세션', `${s.ssh_sessions}`),
       metric('호스트 CPU', h ? `${h.cpu.toFixed(1)}<small>%</small>` : '—', h ? `load ${h.load1.toFixed(2)}` : ''),
-      metric('메모리 할당 (전 계정 한도 합)', `${(s.mem_allocated_mb / 1024).toFixed(1)}<small>/ ${(s.mem_capacity_mb / 1024).toFixed(1)} GB</small>`,
+      metric('메모리 할당 (활성 계정 한도 합)', `${(s.mem_allocated_mb / 1024).toFixed(1)}<small>/ ${(s.mem_capacity_mb / 1024).toFixed(1)} GB</small>`,
         s.mem_allocated_mb > s.mem_capacity_mb ? `<span style="color:var(--error);font-weight:700">초과 ${s.mem_allocated_mb - s.mem_capacity_mb}MB</span>` : `여유 ${s.mem_capacity_mb - s.mem_allocated_mb}MB · 실사용 ${h ? fmtBytes(h.mem_used, 1) : '—'}`,
         progressHtml(s.mem_allocated_mb, s.mem_capacity_mb, ' ')),
     ].join('');
@@ -253,18 +295,18 @@ async function pageInstances(_, alive) {
     let rows = d.users.filter((u) =>
       listFilter === 'all' || (listFilter === 'running' && u.status === 'running') ||
       (listFilter === 'requested' && !u.approved && u.requested_at) || (listFilter === 'approved' && u.approved) ||
-      (listFilter === 'unapproved' && !u.approved));
+      (listFilter === 'unapproved' && !u.approved && !u.disabled) || (listFilter === 'disabled' && u.disabled));
     if (listQuery) rows = rows.filter((u) => `${u.username} ${u.ssh_port} ${u.ssh_public_port || ''} ${u.container_image || u.image} ${IMAGES[u.container_image || u.image] || ''} ${u.note || ''}`.toLowerCase().includes(listQuery.toLowerCase()));
     $('#cnt').textContent = `(${rows.length})`;
     $('#selInfo').textContent = selected.size ? `${selected.size}개 선택됨` : '';
     const allSel = rows.length && rows.every((u) => selected.has(u.username));
     $('#tbl').innerHTML = `<thead><tr><th class="col-check"><label class="check"><input type="checkbox" id="selAll" ${allSel ? 'checked' : ''}></label></th>
       <th>사용자</th><th>이미지</th><th>승인</th><th>인스턴스 상태</th><th class="num" title="외부(게이트웨이) 포트 → 내부 포트">SSH 포트</th><th class="num">CPU</th><th>메모리</th><th>홈 디스크</th><th class="num">SSH</th><th>마지막 로그인</th><th>메모</th><th></th></tr></thead>
-      <tbody>${rows.length ? rows.map((u) => `<tr data-user="${u.username}" class="${selected.has(u.username) ? 'selected' : ''}">
+      <tbody>${rows.length ? rows.map((u) => `<tr data-user="${u.username}" class="${selected.has(u.username) ? 'selected' : ''}" ${u.disabled ? 'style="opacity:.55"' : ''}>
         <td class="col-check"><label class="check"><input type="checkbox" data-sel="${u.username}" ${selected.has(u.username) ? 'checked' : ''}></label></td>
         <td><a href="/admin/instances/${u.username}"><strong>${u.username}</strong></a></td>
         <td class="nowrap">${imageCell(u.image, u.container_image)}</td>
-        <td>${u.approved ? '<span class="badge green">승인됨</span>' : u.requested_at ? `<span class="badge orange" title="${fmtTime(u.requested_at)}">요청됨</span> <button class="btn btn-sm" data-act="approve" data-users="${u.username}">승인</button>` : '<span class="badge">미승인</span>'}</td>
+        <td>${u.disabled || u.approved ? approvalBadge(u) : u.requested_at ? `<span class="badge orange" title="${fmtTime(u.requested_at)}">요청됨</span> <button class="btn btn-sm" data-act="approve" data-users="${u.username}">승인</button>` : '<span class="badge">미승인</span>'}</td>
         <td>${containerStatus(u.status, u.busy)}</td>
         <td class="num mono nowrap">${u.ssh_public_port ? `<strong>${u.ssh_public_port}</strong>` : '<span class="badge orange">미지정</span>'}<div class="text-sm muted">→ ${u.ssh_port}</div></td>
         <td class="num">${u.status === 'running' ? fmtPct(u.cpu) : '<span class="muted">—</span>'}</td>
@@ -283,6 +325,7 @@ async function pageInstances(_, alive) {
   $('#q').oninput = (e) => { listQuery = e.target.value; renderTable(current); };
   $$('#filter button').forEach((b) => (b.onclick = () => { listFilter = b.dataset.f; $$('#filter button').forEach((x) => x.classList.toggle('active', x === b)); renderTable(current); }));
   $('#refresh').onclick = () => navigate(location.pathname, false);
+  $('#distMemBtn').onclick = () => distributeMemory(current, [...selected]);
   $('#approveRequested')?.addEventListener('click', () => runAction('approve', data.users.filter((u) => !u.approved && u.requested_at).map((u) => u.username), () => navigate(location.pathname, false)));
   const refresh = async () => { const d = await api('GET', '/api/admin/overview'); if (!alive()) return; current = d; renderTiles(d); renderTable(d); };
   poll(refresh, 10000);
@@ -353,15 +396,16 @@ async function pageInstance(name, alive) {
   const i = await api('GET', `/api/admin/users/${name}`);
   if (!alive()) return;
   const running = i.container.status === 'running';
-  const u = { status: i.container.status, approved: i.approved };
+  const u = { status: i.container.status, approved: i.approved, disabled: i.disabled };
   app.innerHTML = `${crumbs('관리 콘솔', { label: '인스턴스', href: '/admin' }, name)}
     ${pageHeader(esc(name), i.note ? esc(i.note) : '학생 실습 인스턴스',
       `<button class="btn btn-icon" id="refresh" title="새로고침">${ICONS.refresh}</button>
-       ${!i.approved ? `<button class="btn btn-primary" data-act="approve" data-users="${name}">승인</button>` :
+       ${i.disabled ? `<button class="btn btn-primary" data-act="enable" data-users="${name}">계정 활성화</button>` :
+         !i.approved ? `<button class="btn btn-primary" data-act="approve" data-users="${name}">승인</button>` :
          running ? `<button class="btn" data-act="restart" data-users="${name}">재시작</button><button class="btn" data-act="stop" data-users="${name}">중지</button>` :
          `<button class="btn btn-primary" data-act="start" data-users="${name}">시작</button>`}
        ${actionMenu(name, u, '작업')}`,
-      `${containerStatus(i.container.status, i.busy)}${i.approved ? '<span class="badge green">승인됨</span>' : '<span class="badge">미승인</span>'}`)}
+      `${containerStatus(i.container.status, i.busy)}${approvalBadge(i)}`)}
     <div class="tabs" id="tabs">${[['details', '세부 정보'], ['monitoring', '모니터링'], ['deploy', '배포'], ['logs', '로그'], ['config', '리소스 설정']].map(([k, l]) => `<button data-tab="${k}" class="${detailTab === k ? 'active' : ''}">${l}</button>`).join('')}</div>
     <div id="tab"></div>`;
   $('#refresh').onclick = () => navigate(location.pathname, false);
@@ -507,7 +551,7 @@ function tabConfig(i) {
       </div>
       <div class="form-row" style="--cols:4">
         <div class="field"><label>vCPU</label><input class="input" name="cpus" type="number" step="0.25" min="0.25" max="4" value="${i.resources.cpus}"></div>
-        <div class="field"><label>메모리 (MB)</label><input class="input" name="mem_mb" type="number" step="64" min="128" value="${i.resources.mem_mb}"><span class="hint" id="memHint"></span></div>
+        <div class="field"><label>메모리 (MB)</label><input class="input" name="mem_mb" type="number" step="64" min="128" max="${i.mem_budget.max_mb}" value="${i.resources.mem_mb}"><span class="hint" id="memHint"></span></div>
         <div class="field"><label>홈 용량 (MB)</label><input class="input" name="home_quota_mb" type="number" step="128" min="128" value="${i.resources.home_quota_mb}"></div>
         <div class="field"><label>시스템 영역 (MB)</label><input class="input" name="rootfs_mb" type="number" step="128" min="256" value="${i.resources.rootfs_mb}"><span class="hint">변경 시 재생성</span></div>
       </div>
@@ -517,7 +561,7 @@ function tabConfig(i) {
   const b = i.mem_budget;
   const memHint = () => {
     const v = +$('#cfg [name=mem_mb]').value || 0;
-    const total = b.allocated_mb - i.resources.mem_mb + v;
+    const total = b.allocated_mb - (i.disabled ? 0 : i.resources.mem_mb) + (i.disabled ? 0 : v);
     const over = total - b.capacity_mb;
     $('#memHint').innerHTML = over > 0
       ? `<span style="color:var(--error)">전체 할당 ${total}MB · 수용량 ${b.capacity_mb}MB 초과 (${over}MB)</span>`
@@ -867,7 +911,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk<
         <td class="num">${d.size ? fmtBytes(d.size) : '—'}</td>
         <td>${check}</td>
         <td class="num" title="${esc(im.users.join(', '))}">${used || '<span class="muted">0</span>'}</td>
-        <td class="nowrap"><button class="btn btn-sm" data-edit="${esc(im.key)}">편집</button> <button class="btn btn-sm" data-check="${esc(im.key)}">검사</button>${im.builtin ? '' : ` <button class="btn btn-sm btn-danger" data-del="${esc(im.key)}" ${used || im.is_default ? 'disabled' : ''}>삭제</button>`}</td>
+        <td class="nowrap">${im.is_default ? '' : `<button class="btn btn-sm" data-default="${esc(im.key)}" ${d.id ? '' : 'disabled title="서버에 없는 이미지는 기본으로 지정할 수 없습니다"'}>기본으로 지정</button> `}<button class="btn btn-sm" data-edit="${esc(im.key)}">편집</button> <button class="btn btn-sm" data-check="${esc(im.key)}">검사</button>${im.builtin ? '' : ` <button class="btn btn-sm btn-danger" data-del="${esc(im.key)}" ${used || im.is_default ? 'disabled' : ''}>삭제</button>`}</td>
       </tr>`;
     }).join('');
     const active = data.jobs.filter((j) => j.status === 'running' || (j.finished && Date.now() / 1000 - j.finished < 600));
@@ -877,6 +921,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jdk<
         <td>${j.status === 'running' ? '<span class="badge blue"><span class="spinner"></span> 진행 중</span>' : j.status === 'done' ? '<span class="badge green">완료</span>' : '<span class="badge red">실패</span>'}</td>
         <td class="text-sm" style="max-width:520px;white-space:pre-wrap">${esc(j.message)}</td><td class="nowrap">${fmtTime(j.started)}</td></tr>`).join('')}
       </tbody></table></div></div>` : '';
+    $$('[data-default]').forEach((b) => (b.onclick = async () => {
+      const im = data.images.find((x) => x.key === b.dataset.default);
+      const ok = await modal({ title: `기본 이미지 지정 — ${im.label}`, confirmText: '기본으로 지정',
+        body: `<p><code>${esc(im.key)}</code> 를 새 계정의 기본 이미지로 지정합니다. 이미 만들어진 인스턴스는 바뀌지 않습니다. 기존 계정까지 바꾸려면 인스턴스 목록에서 계정을 선택하고 ‘이미지 변경’을 쓰세요.</p>`,
+        onConfirm: () => api('PUT', '/api/admin/settings', { default_image: im.key }) });
+      if (ok) { flash('success', `${im.label}: 새 계정 기본 이미지로 지정했습니다.`); refresh(); }
+    }));
     $$('[data-edit]').forEach((b) => (b.onclick = () => editImage(data.images.find((x) => x.key === b.dataset.edit))));
     $$('[data-check]').forEach((b) => (b.onclick = async () => {
       b.disabled = true; b.innerHTML = '<span class="spinner"></span>검사';
@@ -1027,7 +1078,7 @@ async function pageSetup(_, alive) {
       metric('조치 필요', `${n('fail')}<small>개</small>`, n('fail') ? '먼저 해결하세요' : '없음'),
       metric('확인 필요', `${n('warn')}<small>개</small>`),
       metric('정상', `${n('ok')}<small>개</small>`),
-      metric('지금 접속', `<span style="font-size:18px">${esc(data.request.scheme)}://${esc(data.request.host)}</span>`),
+      metric('지금 접속', `<span style="display:block;font-size:18px;line-height:26px;overflow-wrap:anywhere">${esc(data.request.scheme)}://${esc(data.request.host)}</span>`),
     ].join('');
     $('#suUrlHint').innerHTML = `지금 접속한 주소: <code>${esc(data.request.scheme)}://${esc(data.request.host)}</code> <a href="#" id="suUseCur">이 주소 쓰기</a>`;
     $('#suUseCur').onclick = (e) => {

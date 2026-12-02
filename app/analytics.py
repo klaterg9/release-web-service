@@ -147,7 +147,8 @@ def ensure_app_release():
     first = not db.q1("SELECT 1 FROM releases")
     at = (_n("SELECT MIN(ts) FROM events") or db.now()) if first else db.now()
     db.ex("INSERT INTO releases(label, released_at, notes, source, created_at) VALUES(?,?,?,?,?)",
-          (label, at, "플랫폼 배포 (자동 등록)", "auto", db.now()))
+          (label, at, f"플랫폼 배포 (자동 등록) — {config.APP_RELEASE_NOTES}" if not first else "플랫폼 배포 (자동 등록)",
+           "auto", db.now()))
     db.log_event("system.release", actor="system", version=label)
 
 

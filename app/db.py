@@ -187,6 +187,8 @@ MIGRATIONS = [
     "ALTER TABLE proxies ADD COLUMN description TEXT NOT NULL DEFAULT ''",
     # requests already answered by an approval used to linger and show as pending after a revoke
     "UPDATE users SET requested_at=NULL WHERE requested_at <= approved_at",
+    # 1 = account switched off by an admin: no login, container stopped, left out of the memory budget
+    "ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
 ]
 
 

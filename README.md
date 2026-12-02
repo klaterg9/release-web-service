@@ -12,7 +12,7 @@
 |---|---|
 | 제어 서버 (FastAPI) | `app/` — systemd `gws.service`, 127.0.0.1:`GWS_PORT`(기본 8100) |
 | 포털 UI | `static/` (login / dashboard / admin, 비교 분석 `js/compare.js`) |
-| 학생 이미지 | `workspace/` → `gws-workspace:codex` (Codex CLI 포함) / `gws-workspace:basic` (기본·Claude Code 실습용). Ubuntu 22.04, Node 22, Python 3.10, sshd. 계정별 선택: 인스턴스 › 리소스 설정 또는 목록에서 ‘이미지 변경’, 새 계정 기본값은 설정 › 기본 이미지 |
+| 학생 이미지 | `workspace/` → `gws-workspace:codex` (Codex CLI 포함) / `gws-workspace:basic` (기본·Claude Code 실습용). Ubuntu 22.04, Node 22, Python 3.10, sshd. 계정별 선택: 인스턴스 › 리소스 설정 또는 목록에서 ‘이미지 변경’, 새 계정 기본값은 설정 › 기본 이미지 또는 워크스페이스 이미지 목록의 ‘기본으로 지정’ |
 | Codex 자동 업데이트 | `scripts/update-codex.sh` — 매일 04:30(KST) `gws-codex-update.timer` 가 npm 최신 Codex CLI 확인 → 새 버전이면 `gws-workspace:codex` 재빌드·검사 후 교체 (이전 이미지는 `:codex-prev`). 로그 `/srv/gws-data/app/codex-update.log` |
 | Codex 실행 방식 | 이미지의 `/usr/local/bin/codex` 래퍼가 TUI를 `--no-daemon` 으로 실행 (별도 데몬 프로세스가 메모리를 두 배로 써 OOM으로 죽는 문제 방지). 끄려면 `GWS_CODEX_DAEMON=1 codex` |
 | nginx | `/etc/nginx/sites-available/gws`, 생성 파일 `/etc/nginx/gws/proxies.conf` (템플릿 `deploy/*.in`) |
@@ -49,7 +49,9 @@ DNS·HTTPS·방화벽·공유기 포워딩처럼 서버 밖에서 할 일과 수
 ## 계정별 리소스 (기본값, 관리 콘솔에서 변경 가능)
 
 - 홈 디렉터리 1.5GB (XFS 프로젝트 쿼터), 시스템 영역 512MB (컨테이너 rootfs 한도)
-- 메모리: (호스트 RAM − 1.5GB) ÷ 계정 수 (16GB 기준 768MB), 1 vCPU, 프로세스 1024개
+- 메모리: (호스트 RAM − 1.5GB) ÷ 활성 계정 수 (16GB·19계정 기준 768MB), 1 vCPU, 프로세스 1024개
+  - 계정 비활성화: 인스턴스 작업 메뉴 › ‘계정 비활성화’ — 로그인 차단, 컨테이너 중지, 배포 주소 비활성. 파일·설정은 유지되고 메모리 할당 계산에서 빠짐. ‘계정 활성화’ 하면 미승인 상태로 돌아감
+  - 메모리 일괄 분배: 인스턴스 목록 ‘메모리 분배’ — 선택한(없으면 모든 활성) 계정에 같은 한도를 재시작 없이 적용. 기본값은 남은 수용량 ÷ 대상 수. 계정당 상한은 호스트 수용량
 - SSH 포트: 내부 50000~50018 (컨테이너가 이 서버에 바인딩) ← 게이트웨이 외부 포트 (학생에게 안내)
   - 외부 포트 매핑: 설정 › 외부 SSH 포트 매핑 (`user01 38821` 형식), 계정별로는 인스턴스 › 리소스 설정
 - 배포 주소: 기본 `/user01/` → 3000번 포트, 추가 최대 3개 `/user01-<이름>/`

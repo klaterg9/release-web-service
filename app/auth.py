@@ -60,7 +60,7 @@ def set_default_password(new: str) -> int:
 
 
 def seed_accounts():
-    """Create admin and user00..user18 on first run (idempotent)."""
+    """Create admin and user00..user{N-1} on first run (idempotent)."""
     t = db.now()
     s = db.get_settings()
     if not db.q1("SELECT 1 FROM users WHERE username='admin'"):
@@ -101,7 +101,7 @@ def create_session(username: str, ip: str, ua: str) -> str:
 def get_session(token: str | None):
     if not token:
         return None
-    s = db.q1("SELECT s.*, u.role, u.must_change, u.approved FROM sessions s "
+    s = db.q1("SELECT s.*, u.role, u.must_change, u.approved, u.disabled FROM sessions s "
               "JOIN users u ON u.username = s.username "
               "WHERE s.token_hash=? AND s.expires_at > ?", (_token_hash(token), db.now()))
     if s and db.now() - s["last_seen"] > 60:
