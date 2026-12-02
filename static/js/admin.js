@@ -98,6 +98,7 @@ const ACTIONS = {
   ssh_password: { label: 'SSH 비밀번호 재발급', done: 'SSH 비밀번호를 재발급했습니다', confirm: '새 SSH 비밀번호가 생성되어 바로 적용됩니다. 접속 중인 세션은 유지되며, 학생은 포털에서 새 비밀번호를 확인해야 합니다.' },
   kick: { label: '웹 세션 종료', done: '웹 세션을 종료했습니다', confirm: '이 사용자의 포털 로그인 세션을 모두 종료합니다.' },
   set_image: { label: '이미지 변경…', done: '이미지를 변경했습니다' },
+  set_memory: { label: '메모리 설정…', done: '메모리를 설정했습니다' },
 };
 
 async function runAction(action, names, after) {
@@ -116,6 +117,7 @@ async function runAction(action, names, after) {
   }
   const many = names.length > 1;
   const who = many ? `${names.length}개 계정` : names[0];
+  if (action === 'set_memory') return distributeMemory(await api('GET', '/api/admin/overview'), names);
   if (action === 'set_image') {
     return modal({
       title: `이미지 변경 — ${who}`, confirmText: '변경',
@@ -159,7 +161,7 @@ function actionItems(id, u) {
   const approved = u ? u.approved : true;
   const disabled = u ? u.disabled : false;
   return `<div class="group">인스턴스 상태</div>${item('start', !u || (approved && !running))}${item('stop', !u || running)}${item('restart', !u || (approved && running))}
-      <div class="sep"></div><div class="group">계정</div>${item('approve', !u || (!approved && !disabled))}${item('set_image')}${item('set_password', !!u)}${item('reset_password')}${item('ssh_password')}${item('kick')}
+      <div class="sep"></div><div class="group">계정</div>${item('approve', !u || (!approved && !disabled))}${item('set_image')}${item('set_memory', !disabled)}${item('set_password', !!u)}${item('reset_password')}${item('ssh_password')}${item('kick')}
       <div class="sep"></div>${item('revoke', !u || approved)}${item(disabled ? 'enable' : 'disable', true)}${u ? '' : item('enable')}${item('reset')}`;
 }
 function actionMenu(id, u, label = '작업', primary = false) {
