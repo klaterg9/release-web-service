@@ -15,10 +15,11 @@ async function pageSecurity(_, alive) {
     <div class="stack" style="max-width:1100px">
       <div id="secAlert"></div>
       <div class="grid grid-2" id="secJails"></div>
-      <div class="container">
-        <div class="container-header"><div><h2>자동 차단된 IP <span class="counter" id="secCnt"></span></h2><div class="sub">해제하면 즉시 접속할 수 있습니다. 같은 IP가 다시 기준을 넘으면 다시 차단됩니다.</div></div></div>
-        <div class="table-wrap" id="secBans"></div>
-      </div>
+      <details class="container collapsible" id="secBansCard">
+        <summary class="container-header"><div><h2>자동 차단된 IP <span class="counter" id="secCnt"></span></h2><div class="sub">눌러서 펼치세요. 해제하면 즉시 접속할 수 있고, 같은 IP가 다시 기준을 넘으면 다시 차단됩니다.</div></div>${ICONS.caret}</summary>
+        <div class="table-tools"><input class="input input-sm mono grow" id="secBanQ" type="search" placeholder="IP 또는 규칙 이름으로 찾기" autocomplete="off"><span class="muted" id="secBanShown"></span></div>
+        <div class="table-wrap table-scroll" id="secBans"></div>
+      </details>
       <div class="container">
         <div class="container-header"><div><h2>화이트리스트 <span class="counter" id="wlCnt"></span></h2><div class="sub">여기 있는 주소·대역은 몇 번을 틀려도 자동 차단하지 않습니다. 여러 사람이 IP 하나를 같이 쓰는 곳(학교 Wi-Fi, 게이트웨이)은 꼭 넣어 두세요.</div></div></div>
         ${listForm('wlForm', '추가', 'IP 또는 대역 (예: 210.218.52.0/24)')}
@@ -52,16 +53,21 @@ async function pageSecurity(_, alive) {
           ${kv('상태', st)}
           ${kv('현재 차단', j.running ? `${j.banned_count}개` : '—')}
           ${kv('누적 차단', j.running ? `${j.total_banned}개` : '—')}
-          ${kv('차단 기준', j.running ? `${fmtSec(j.findtime)} 안에 ${esc(j.maxretry)}번 실패` : '—')}
+          ${kv('차단 기준', j.rule ? esc(j.rule) : j.running ? `${fmtSec(j.findtime)} 안에 ${esc(j.maxretry)}번 실패` : '—')}
           ${kv('차단 시간', j.running ? fmtSec(j.bantime) : '—')}
           ${kv('규칙 이름', `<span class="mono">${esc(j.name)}</span>`)}
         </div></div>
       </div>`;
     }).join('');
 
-    const bans = d.jails.flatMap((j) => (j.bans || []).map((b) => ({ ...b, jail: j.name, label: j.label })));
-    $('#secCnt').textContent = `(${bans.length})`;
-    $('#secBans').innerHTML = bans.length
+    const allBans = d.jails.flatMap((j) => (j.bans || []).map((b) => ({ ...b, jail: j.name, label: j.label })))
+      .sort((a, b) => String(b.banned_at || '').localeCompare(String(a.banned_at || '')));   // newest first
+    const q = $('#secBanQ').value.trim().toLowerCase();
+    const bans = q ? allBans.filter((b) => `${b.ip} ${b.jail} ${b.label}`.toLowerCase().includes(q)) : allBans;
+    $('#secCnt').textContent = `(${allBans.length})`;
+    $('#secBanShown').textContent = q ? `${bans.length}개 일치` : '';
+    const box = $('#secBans'), keepScroll = box.scrollTop;   // the 15s refresh must not jump the list back to the top
+    box.innerHTML = q && !bans.length ? '<div class="table-empty"><strong>찾는 IP가 없습니다</strong></div>' : bans.length
       ? `<table class="table"><thead><tr><th>IP</th><th>규칙</th><th>차단 시각</th><th>해제 예정</th><th></th></tr></thead><tbody>
         ${bans.map((b) => `<tr><td class="mono">${esc(b.ip)}</td><td>${esc(b.label)}</td><td class="nowrap">${esc(b.banned_at || '—')}</td><td class="nowrap">${esc(b.until || '—')}</td>
           <td class="nowrap" style="text-align:right">
@@ -70,6 +76,7 @@ async function pageSecurity(_, alive) {
             <button class="btn btn-sm btn-danger" data-perm="${esc(b.ip)}">영구 차단</button></td></tr>`).join('')}
         </tbody></table>`
       : '<div class="table-empty"><strong>자동 차단된 IP가 없습니다</strong></div>';
+    box.scrollTop = keepScroll;
 
     $('#wlCnt').textContent = `(${d.whitelist.length})`;
     $('#secWl').innerHTML = `<table class="table"><thead><tr><th>IP · 대역</th><th>설명</th><th></th></tr></thead><tbody>
@@ -127,6 +134,7 @@ async function pageSecurity(_, alive) {
     btn.disabled = false;
     if (alive()) draw();
   });
+  $('#secBanQ').oninput = () => draw();
   formSubmit('wlForm', '/api/admin/security/whitelist', (ip) => `${ip} 를 화이트리스트에 넣었습니다.`);
   formSubmit('blForm', '/api/admin/security/blacklist', (ip) => `${ip} 를 블랙리스트에 넣었습니다.`);
 

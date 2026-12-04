@@ -325,7 +325,7 @@ async function pageInstances(_, alive) {
     $('#selAll').onchange = (e) => { rows.forEach((u) => e.target.checked ? selected.add(u.username) : selected.delete(u.username)); renderTable(d); };
     // Select every visible row between the anchor and `name` (inclusive).
     const selectRange = (name) => {
-      const names = rows.map((u) => u.username);
+      const names = $$('#tbl tbody tr[data-user]').map((tr) => tr.dataset.user);   // on-screen order (columns can be re-sorted)
       const a = names.indexOf(selAnchor), b = names.indexOf(name);
       if (a < 0 || b < 0) selected.add(name);
       else names.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((n) => selected.add(n));

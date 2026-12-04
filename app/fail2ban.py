@@ -19,7 +19,8 @@ from . import config
 JAILS = {
     "sshd": {"label": "서버 본체 SSH", "desc": "관리자용 22번 포트. /var/log/auth.log 의 인증 실패를 셉니다."},
     "rws-ssh": {"label": "학생 컨테이너 SSH", "desc": "학생 SSH 포트(게이트웨이 → 컨테이너 22번). 컨테이너 sshd 의 인증 실패를 셉니다."},
-    "rws-ssh-invalid": {"label": "학생 SSH · 없는 계정", "desc": "학생 ID 가 아닌 이름(root, ubuntu 등)으로 연속 3번 실패하면 시간과 무관하게 차단합니다. 로그인에 성공하면 초기화됩니다."},
+    "rws-ssh-invalid": {"label": "학생 SSH · 없는 계정", "desc": "학생 ID 가 아닌 이름(root, ubuntu 등)으로 연속 3번 실패하면 시간과 무관하게 차단합니다. 로그인에 성공하면 초기화됩니다.",
+                        "rule": "없는 계정으로 연속 3번 실패 (시간 무관)"},
     "rws-ssh-slow": {"label": "학생 SSH · 느린 공격", "desc": "1시간 안의 실패를 셉니다. 10분 기준을 피해 천천히 시도하는 봇을 잡습니다."},
 }
 TOGGLE_FILE = Path("/etc/fail2ban/jail.d/zz-rws.local")
