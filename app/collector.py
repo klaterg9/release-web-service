@@ -9,7 +9,7 @@ from pathlib import Path
 
 import psutil
 
-from . import config, db, docker_mgr
+from . import config, db, docker_mgr, fail2ban
 
 log = logging.getLogger("rws.collector")
 
@@ -177,9 +177,11 @@ def collect_ssh_logs():
         for line in text.splitlines():
             if m := SSH_ACCEPT.search(line):
                 db.log_event("ssh.login", username=u, actor=m.group(2), ip=m.group(3), method=m.group(1))
+                fail2ban.note_ssh_login(m.group(3))
                 db.ex("UPDATE users SET last_ssh_at=? WHERE username=?", (until, u))
             elif m := SSH_FAIL.search(line):
                 fails[(m.group(2), m.group(3))] += 1
+                fail2ban.log_ssh_failure(u, m.group(2), m.group(3))
             elif m := SSH_CLOSE.search(line):
                 db.log_event("ssh.logout", username=u, actor=m.group(1), ip=m.group(2))
         # A wrong password for the account itself is a student; any other login name
@@ -197,6 +199,7 @@ def collect_ssh_logs():
             db.log_event("ssh.scan", username=u, actor="scanner", ip=scan_ip, count=sum(scans.values()),
                          names=len(scans), top=", ".join(f"{k}×{v}" for k, v in top))
     db.kv_set("ssh_log_cursor", cursors)
+    fail2ban.save_streaks()
 
 
 def collect_proxy_log():
@@ -277,7 +280,7 @@ def _loop():
             except Exception:
                 log.exception("collector step %s failed", fn.__name__)
         if n % 20 == 0:
-            for fn in (rollup, docker_mgr.ensure_firewall):
+            for fn in (rollup, docker_mgr.ensure_firewall, fail2ban.apply_blacklist):
                 try:
                     fn()
                 except Exception:

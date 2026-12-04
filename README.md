@@ -75,6 +75,18 @@ DNS·HTTPS·방화벽·공유기 포워딩처럼 서버 밖에서 할 일과 수
 - 포털 세션 쿠키는 학생 앱으로 전달되지 않음 (nginx에서 제거)
 - 학생 앱이 같은 도메인을 쓰므로, 모든 API는 페이지 로드시에만 전달되는 CSRF 토큰을 요구하고 콘솔 페이지는 iframe/fetch로 읽을 수 없음
 
+- 접속 차단 (fail2ban, 관리 콘솔 › 구성 › 접속 차단): 서버 본체는 10분 안에 SSH 인증 8번, 학생 SSH 는 5번 실패한 IP를 1시간 차단
+  - `sshd` 규칙: 서버 본체 22번 (`/var/log/auth.log`), 차단은 INPUT
+  - `rws-ssh` 규칙: 학생 SSH. 수집기(`collector.collect_ssh_logs`)가 컨테이너 sshd 의 실패를 한 줄씩 `/var/log/rws/ssh-auth.log` 에 남기고, Docker DNAT 이후이므로 DOCKER-USER 에서 포트 22로 차단 (필터 `/etc/fail2ban/filter.d/rws-ssh.conf`)
+  - `rws-ssh-invalid` 규칙: 같은 IP 가 학생 ID 가 아닌 이름(root, ubuntu…)으로 **연속 3번** 실패하면 1일 차단. 컨테이너 sshd 가 `AllowUsers <학생ID>` 라 성공할 수 없는 시도라 봇으로 본다. 연속 횟수는 수집기(`fail2ban.log_ssh_failure`)가 시간 간격과 무관하게 세고 그 IP 의 로그인 성공 때만 초기화하며(DB `kv.ssh_invalid_streak`, 30일 쉬면 잊음), 3번째부터 `rws-ssh streak=N` 줄을 남긴다. 필터 `/etc/fail2ban/filter.d/rws-ssh-invalid.conf` 는 그 줄만 보고 `maxretry = 1`
+  - `rws-ssh-slow` 규칙: `rws-ssh` 와 같은 필터로 1시간에 6번 실패하면 1일 차단. IP 수백 개가 각자 10분에 몇 번씩만 시도하는 봇넷용
+  - 재범 가중: `[DEFAULT]` 의 `bantime.increment = true` / `bantime.overalljails = true` / `bantime.maxtime = 4w` 로 다시 걸린 IP 는 차단 시간이 배로 늘어남
+  - 기본값은 `/etc/fail2ban/jail.local`. 콘솔에서 바꾸는 값(규칙 켜기/끄기, 화이트리스트 = `ignoreip`)은 RWS 가 `/etc/fail2ban/jail.d/zz-rws.local` 에 쓰고 `fail2ban-client reload` (DB `kv.fail2ban_whitelist` 가 원본)
+  - 화이트리스트 기본값: `210.218.52.13` 학교 Wi-Fi (교내 전체가 IP 하나), `172.10.104.1` 게이트웨이 (다른 VM → `ssh.gsmsv.site`). 빼면 한 사람의 실수로 모두 막힐 수 있음
+  - 블랙리스트: 실패 횟수와 무관하게 SSH(22번·학생 SSH)를 계속 차단. iptables 체인 `RWS-BLOCK` (INPUT·DOCKER-USER 의 tcp/22 에서 점프), DB `kv.fail2ban_blacklist` 가 원본이라 재부팅 후 제어 서버가 다시 만든다. IPv4만, 웹은 게이트웨이 HTTP 프록시를 거치므로 막지 못함
+  - 화이트리스트와 블랙리스트가 겹치면 추가를 거부. 차단·해제·목록 변경은 이벤트 `admin.security_*` 로 기록
+  - 서버에서 확인: `sudo fail2ban-client status sshd` · `sudo fail2ban-client status rws-ssh` (`rws-ssh-invalid`, `rws-ssh-slow`) · `sudo iptables -S RWS-BLOCK`
+
 ## 운영 명령어
 
 ```bash

@@ -45,6 +45,7 @@ HOMES_DIR = DATA_MOUNT / "homes"
 HOSTKEYS_DIR = DATA_MOUNT / "hostkeys"
 
 NGINX_PROXY_CONF = Path(os.environ.get("RWS_NGINX_PROXY_CONF", "/etc/nginx/rws/proxies.conf"))
+SSH_AUTH_LOG = Path(os.environ.get("RWS_SSH_AUTH_LOG", "/var/log/rws/ssh-auth.log"))   # read by fail2ban jail rws-ssh
 NGINX_PROXY_LOG = Path(os.environ.get("RWS_NGINX_PROXY_LOG", "/var/log/nginx/rws_proxy.log"))
 
 TZ = os.environ.get("RWS_TZ", "Asia/Seoul")   # time zone inside workspaces (also a build arg of the images)

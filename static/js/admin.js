@@ -15,6 +15,7 @@ renderShell({
       { key: 'compare', href: '/admin/compare', icon: 'compare', label: '비교 분석' },
       { section: '구성' },
       { key: 'ports', href: '/admin/ports', icon: 'terminal', label: 'SSH 포트' },
+      { key: 'security', href: '/admin/security', icon: 'alert', label: '접속 차단' },
       { key: 'images', href: '/admin/images', icon: 'download', label: '워크스페이스 이미지' },
       { key: 'settings', href: '/admin/settings', icon: 'gear', label: '설정' },
       { key: 'password', href: '/password', icon: 'key', label: '관리자 비밀번호 변경' },
@@ -39,6 +40,7 @@ const routes = [
   [/^\/admin\/settings\/?$/, 'settings', pageSettings],
   [/^\/admin\/compare\/?$/, 'compare', pageCompare],
   [/^\/admin\/ports\/?$/, 'ports', pagePorts],
+  [/^\/admin\/security\/?$/, 'security', pageSecurity],
   [/^\/admin\/images\/?$/, 'images', pageImages],
   [/^\/admin\/setup\/?$/, 'setup', pageSetup],
 ];
@@ -695,7 +697,7 @@ function eventLabel(t) {
   if (EVENT_LABELS[t]) return EVENT_LABELS[t];
   if (t.startsWith('admin.')) {
     const k = t.slice(6).replace('.failed', '');
-    const names = { update: '설정 변경', settings: '전역 설정', export: '데이터 내보내기', ports_assign: '내부 포트 일괄 지정', ports_public: '외부 포트 매핑', ports_check: '포트 점검', set_password: '로그인 비밀번호 재설정', default_password_change: '기본 비밀번호 변경', apply_defaults: '기본값 적용',
+    const names = { update: '설정 변경', settings: '전역 설정', export: '데이터 내보내기', ports_assign: '내부 포트 일괄 지정', ports_public: '외부 포트 매핑', ports_check: '포트 점검', set_password: '로그인 비밀번호 재설정', default_password_change: '기본 비밀번호 변경', apply_defaults: '기본값 적용', security_toggle: '접속 차단 켜기/끄기', security_unban: '차단 해제', security_whitelist_add: '화이트리스트 추가', security_whitelist_remove: '화이트리스트 제외', security_blacklist_add: '블랙리스트 추가', security_blacklist_remove: '블랙리스트 해제',
       release_add: '버전 등록', release_update: '버전 수정', release_delete: '버전 삭제', period_add: '기간 등록', period_update: '기간 수정', period_delete: '기간 삭제' };
     return [`관리: ${ACTIONS[k]?.label || names[k] || k}${t.endsWith('.failed') ? ' 실패' : ''}`, t.endsWith('.failed') ? 'err' : 'warn'];
   }
