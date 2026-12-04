@@ -17,7 +17,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import agentdoc, analytics, auth, brand, collector, config, db, docker_mgr, images, portcheck, proxy, setup
+from . import agentdoc, analytics, auth, brand, collector, config, db, docker_mgr, fail2ban, images, portcheck, proxy, setup
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("rws")
@@ -56,6 +56,10 @@ def _startup():
         proxy.apply()
     except Exception:
         log.exception("initial proxy apply failed")
+    try:
+        fail2ban.sync()
+    except Exception:
+        log.exception("fail2ban sync failed")
     try:
         docker_mgr.harden_all()
     except Exception:
@@ -1200,6 +1204,57 @@ def api_logo_delete(req: Request, s=Depends(require_admin)):
     brand.clear_logo()
     db.log_event("admin.logo_reset", actor=s["username"], ip=client_ip(req))
     return {"ok": True}
+
+
+# ---- admin: fail2ban (접속 차단) -------------------------------------------
+
+@app.get("/api/admin/security")
+def api_security(s=Depends(require_admin)):
+    return fail2ban.status()
+
+
+@app.put("/api/admin/security/jails/{jail}")
+def api_security_toggle(jail: str, req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    on = bool(body.get("enabled"))
+    fail2ban.set_enabled(jail, on)
+    db.log_event("admin.security_toggle", actor=s["username"], ip=client_ip(req), jail=jail, enabled=on)
+    return fail2ban.status()
+
+
+@app.post("/api/admin/security/unban")
+def api_security_unban(req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    jail = str(body.get("jail", ""))
+    ip = fail2ban.unban(jail, str(body.get("ip", "")))
+    db.log_event("admin.security_unban", actor=s["username"], ip=client_ip(req), jail=jail, unbanned=ip)
+    return fail2ban.status()
+
+
+@app.post("/api/admin/security/whitelist")
+def api_whitelist_add(req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    ip = fail2ban.add_whitelist(str(body.get("ip", "")), str(body.get("note", "")))
+    db.log_event("admin.security_whitelist_add", actor=s["username"], ip=client_ip(req), target=ip, note=body.get("note", ""))
+    return fail2ban.status()
+
+
+@app.post("/api/admin/security/whitelist/remove")
+def api_whitelist_remove(req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    ip = fail2ban.remove_whitelist(str(body.get("ip", "")))
+    db.log_event("admin.security_whitelist_remove", actor=s["username"], ip=client_ip(req), target=ip)
+    return fail2ban.status()
+
+
+@app.post("/api/admin/security/blacklist")
+def api_blacklist_add(req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    ip = fail2ban.add_blacklist(str(body.get("ip", "")), str(body.get("note", "")))
+    db.log_event("admin.security_blacklist_add", actor=s["username"], ip=client_ip(req), target=ip, note=body.get("note", ""))
+    return fail2ban.status()
+
+
+@app.post("/api/admin/security/blacklist/remove")
+def api_blacklist_remove(req: Request, body: dict = Body(...), s=Depends(require_admin)):
+    ip = fail2ban.remove_blacklist(str(body.get("ip", "")))
+    db.log_event("admin.security_blacklist_remove", actor=s["username"], ip=client_ip(req), target=ip)
+    return fail2ban.status()
 
 
 # ---- admin: first-run setup ----------------------------------------------
