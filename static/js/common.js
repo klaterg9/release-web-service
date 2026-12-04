@@ -294,3 +294,103 @@ const tsLabel = (ts, long) => {
   const o = long ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' };
   return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false, ...o });
 };
+
+/* ---------- sortable tables ----------
+   Every <table class="table"> with a <thead> sorts by clicking a header: ascending → descending → original order.
+   A cell sorts by its data-sort attribute when present, else an <input>'s value, else its text
+   ("1.2 GB", "35%", "3분 전", "2026-12-04 15:30" and plain numbers compare by value; '—' and blanks go last).
+   Pages redraw tables with innerHTML on every poll, so the chosen column is remembered per page + table
+   and re-applied whenever a header without aria-sort shows up again.
+   Opt out: class "no-sort" on the table or a <th>. Checkbox and empty headers never sort. */
+const TABLE_SORT_KEY = 'rws.tableSort';
+const BYTE_UNITS = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
+const AGO_UNITS = { 분: 60, 시간: 3600, 일: 86400 };
+
+function sortStates() {
+  try { return JSON.parse(sessionStorage.getItem(TABLE_SORT_KEY)) || {}; } catch { return {}; }
+}
+function tableSortId(table) {
+  const host = table.id ? table : table.closest('[id]');
+  const n = host ? [...document.querySelectorAll(`#${CSS.escape(host.id)} table.table`)].indexOf(table) : 0;
+  return `${location.pathname}#${host ? host.id : ''}:${n}`;
+}
+function sortableHeader(th) {
+  return th && !th.classList.contains('no-sort') && !th.classList.contains('col-check') && th.textContent.trim() !== '' && th.colSpan === 1;
+}
+function sortableTable(table) {
+  return table.matches('table.table:not(.no-sort)') && table.tHead && table.tBodies[0]
+    && !table.tBodies[0].querySelector('tr.group-row');
+}
+function cellSortValue(td) {
+  if (!td) return null;
+  if (td.dataset.sort !== undefined) {
+    const n = Number(td.dataset.sort);
+    return td.dataset.sort === '' ? null : Number.isFinite(n) ? n : td.dataset.sort;
+  }
+  const input = td.querySelector('input:not([type=checkbox]), select');
+  const t = (input ? input.value : td.textContent).replace(/\s+/g, ' ').trim();
+  if (!t || t === '—' || t === '-') return null;
+  if (t === '방금 전') return -1;
+  let m = t.match(/^(\d+)\s*(분|시간|일) 전/);
+  if (m) return -(m[1] * AGO_UNITS[m[2]]);        // "3분 전" is newer (larger) than "2일 전"
+  m = t.match(/^(-?[\d,]*\.?\d+)\s*(B|KB|MB|GB|TB)\b/);
+  if (m) return parseFloat(m[1].replace(/,/g, '')) * BYTE_UNITS[m[2]];
+  if (/^\d{4}-\d\d-\d\d/.test(t)) return t;        // timestamps sort as text
+  m = t.match(/^-?[\d,]*\.?\d+(?=$|[\s%개회번초분건×/→]|[^\d.,:-])/);
+  if (m) return parseFloat(m[0].replace(/,/g, ''));
+  return t;
+}
+const SORT_COLLATOR = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+
+function applyTableSort(table, col, dir) {
+  const body = table.tBodies[0];
+  const rows = [...body.rows];
+  if (rows.length < 2 || rows.some((r) => r.cells.length === 1 && r.cells[0].colSpan > 1)) {
+    markSortHeader(table, col, dir);
+    return;
+  }
+  rows.forEach((r, i) => { if (r.dataset.origIndex === undefined) r.dataset.origIndex = i; });
+  const keyed = rows.map((r) => ({ r, v: dir ? cellSortValue(r.cells[col]) : null }));
+  keyed.sort((a, b) => {
+    if (!dir) return a.r.dataset.origIndex - b.r.dataset.origIndex;
+    if (a.v === null || b.v === null) return (a.v === null) - (b.v === null);     // blanks last either way
+    const c = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : SORT_COLLATOR.compare(String(a.v), String(b.v));
+    return dir === 'asc' ? c : -c;
+  });
+  body.append(...keyed.map((k) => k.r));
+  markSortHeader(table, col, dir);
+}
+function markSortHeader(table, col, dir) {
+  [...table.tHead.rows[0].cells].forEach((th, i) => {
+    if (!sortableHeader(th)) return;
+    th.classList.add('sortable');
+    th.setAttribute('aria-sort', i === col && dir ? (dir === 'asc' ? 'ascending' : 'descending') : 'none');
+  });
+}
+function prepareTables() {
+  const states = sortStates();
+  document.querySelectorAll('table.table').forEach((table) => {
+    if (!sortableTable(table)) return;
+    const head = table.tHead.rows[0];
+    if (!head || head.querySelector('th[aria-sort]')) return;      // already prepared since the last redraw
+    const s = states[tableSortId(table)];
+    if (s && sortableHeader(head.cells[s.col])) applyTableSort(table, s.col, s.dir);
+    else markSortHeader(table, -1, null);
+  });
+}
+document.addEventListener('click', (e) => {
+  const th = e.target.closest('table.table > thead > tr > th');
+  if (!th || e.target.closest('input, button, a, label, select') || !sortableHeader(th)) return;
+  const table = th.closest('table');
+  if (!sortableTable(table)) return;
+  const col = th.cellIndex;
+  const cur = th.getAttribute('aria-sort');
+  const dir = cur === 'ascending' ? 'desc' : cur === 'descending' ? null : 'asc';
+  const states = sortStates(), id = tableSortId(table);
+  if (dir) states[id] = { col, dir }; else delete states[id];
+  try { sessionStorage.setItem(TABLE_SORT_KEY, JSON.stringify(states)); } catch {}
+  applyTableSort(table, col, dir);
+});
+let sortScan = 0;
+new MutationObserver(() => { if (!sortScan) sortScan = requestAnimationFrame(() => { sortScan = 0; prepareTables(); }); })
+  .observe(document.documentElement, { childList: true, subtree: true });
