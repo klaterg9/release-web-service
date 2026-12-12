@@ -839,6 +839,18 @@ async function pageSettings(_, alive) {
 
       <div class="alert">${ICONS.info}<div class="alert-body">SSH 포트 매핑과 포워딩 점검은 <a href="/admin/ports">SSH 포트</a> 메뉴에서 관리합니다.</div></div>
 
+      <form class="container" id="memForm">
+        <div class="container-header"><div><h2>호스트 메모리</h2><div class="sub">계정별 메모리 한도를 나눠 줄 전체 수용량의 기준입니다. 수용량 = 호스트 메모리 − 예약 메모리.</div></div></div>
+        <div class="container-body">
+          <div class="form-row">
+            <div class="field"><label>호스트 메모리 (MB)</label><input class="input" name="host_mem_mb" type="number" step="1024" min="0" value="${s.host_mem_mb || 0}"><span class="hint">0이면 자동 (커널 인식 ${s.detected_host_mem_mb}MB). VM 메모리 벌룬 등으로 실제보다 작게 보일 때 직접 입력하세요.</span></div>
+            <div class="field"><label>호스트 예약 메모리 (MB)</label><input class="input" name="host_reserve_mb" type="number" step="128" min="0" value="${s.host_reserve_mb}"><span class="hint">OS·Docker·nginx·콘솔용으로 남겨 둘 메모리</span></div>
+          </div>
+          <span class="hint" id="memCapHint">현재 수용량 ${s.mem_capacity_mb}MB</span>
+          <div class="form-actions"><button class="btn btn-primary" type="submit">저장</button></div>
+        </div>
+      </form>
+
       <form class="container" id="defaults">
         <div class="container-header"><div><h2>기본 리소스</h2><div class="sub">아직 컨테이너가 만들어지지 않은 계정에 적용할 기본값입니다.</div></div></div>
         <div class="container-body">
@@ -886,6 +898,15 @@ async function pageSettings(_, alive) {
       flash('success', '기본 로고로 되돌렸습니다.');
     } catch (err) { flash('error', err.message); }
   };
+  const memHint = () => {
+    const f = new FormData($('#memForm'));
+    const host = Number(f.get('host_mem_mb')) || s.detected_host_mem_mb, cap = Math.max(0, host - Number(f.get('host_reserve_mb')));
+    const warn = Number(f.get('host_mem_mb')) > s.detected_host_mem_mb
+      ? ` · <span style="color:var(--error)">커널 인식(${s.detected_host_mem_mb}MB)보다 큽니다. 호스트가 메모리를 돌려주지 않으면 OOM이 날 수 있습니다.</span>` : '';
+    $('#memCapHint').innerHTML = `수용량 ${cap}MB${warn}`;
+  };
+  $('#memForm').oninput = memHint; memHint();
+  $('#memForm').onsubmit = (e) => save(e, { host_mem_mb: Number, host_reserve_mb: Number });
   $('#defaults').onsubmit = (e) => save(e, { default_cpus: Number, default_mem_mb: Number, default_home_quota_mb: Number, default_rootfs_mb: Number, default_proxy_port: Number });
   $('#applyDefaults').onclick = async () => {
     try { const r = await api('POST', '/api/admin/settings/apply-defaults'); flash('success', `${r.updated}개 계정에 기본값을 적용했습니다. (먼저 ‘저장’ 했는지 확인하세요)`); } catch (err) { flash('error', err.message); }
