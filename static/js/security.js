@@ -41,7 +41,8 @@ async function pageSecurity(_, alive) {
     const d = data;
     $('#secAlert').innerHTML = !d.installed
       ? `<div class="alert error">${ICONS.alert}<div class="alert-body">fail2ban 이 설치되어 있지 않습니다. 서버에서 <span class="mono">sudo apt install fail2ban</span> 후 다시 여세요.</div></div>`
-      : !d.active ? `<div class="alert error">${ICONS.alert}<div class="alert-body">fail2ban 서비스가 멈춰 있습니다. 아래에서 규칙을 켜면 서비스도 함께 시작합니다.</div></div>` : '';
+      : !d.active ? `<div class="alert error">${ICONS.alert}<div class="alert-body">fail2ban 서비스가 멈춰 있습니다. 아래에서 규칙을 켜면 서비스도 함께 시작합니다.</div></div>`
+      : !d.jails.some((j) => j.enabled) ? `<div class="alert">${ICONS.info}<div class="alert-body">모든 차단 규칙이 꺼져 있습니다 (설치 기본값). SSH 게이트웨이·NAT·학교 Wi-Fi처럼 여러 학생이 같은 IP로 들어오는 환경에서는 그 IP가 차단되면 모두 접속하지 못합니다. <strong>먼저 그런 주소를 화이트리스트에 넣은 뒤</strong> 필요한 규칙을 켜세요.</div></div>` : '';
     $('#secJails').innerHTML = d.jails.map((j) => {
       const st = !j.enabled ? statusHtml('off', '꺼짐') : j.running ? statusHtml('ok', '동작 중') : statusHtml('err', '켜짐 · 동작 안 함');
       return `<div class="container">
