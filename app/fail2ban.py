@@ -6,6 +6,8 @@ Jails (configured in /etc/fail2ban/jail.local):
   rws-ssh-invalid - same log, streak lines: 3 wrong login names in a row from one IP, any time apart
   rws-ssh-slow    - same log and filter as rws-ssh over a 1h window, for botnets that stay under the 10m limit
 On/off state lives in TOGGLE_FILE (jail.d/*.local is read after jail.local), so it survives reboots.
+Every jail starts OFF on a new install: behind an SSH gateway or NAT all students can share one source
+IP, and banning it locks everyone out. The admin turns jails on after whitelisting such addresses.
 """
 import ipaddress
 import re
@@ -49,7 +51,7 @@ def service_active() -> bool:
 
 
 def _read_toggles() -> dict[str, bool]:
-    out = {j: True for j in JAILS}
+    out = {j: False for j in JAILS}   # off until the admin turns a jail on
     try:
         text = TOGGLE_FILE.read_text()
     except FileNotFoundError:
@@ -70,7 +72,7 @@ def _write_toggles(toggles: dict[str, bool]):
     body = ("# 관리 콘솔(보안 › 접속 차단)에서 바꾸는 값. RWS 가 다시 쓰므로 손으로 고치지 않는다.\n"
             f"\n[DEFAULT]\nignoreip = {ignore}\n")
     for j in JAILS:
-        body += f"\n[{j}]\nenabled = {'true' if toggles.get(j, True) else 'false'}\n"
+        body += f"\n[{j}]\nenabled = {'true' if toggles.get(j, False) else 'false'}\n"
     try:
         if TOGGLE_FILE.read_text() == body:
             return False
@@ -98,10 +100,7 @@ def sync():
 # ---- whitelist (fail2ban ignoreip) ----------------------------------------
 
 ALWAYS_IGNORE = ["127.0.0.1/8", "::1"]
-DEFAULT_WHITELIST = [
-    {"ip": "210.218.52.13", "note": "학교 Wi-Fi (교내 전체가 이 IP 하나로 보임)"},
-    {"ip": "172.10.104.1", "note": "게이트웨이 (다른 VM에서 ssh.gsmsv.site 로 접속)"},
-]
+DEFAULT_WHITELIST: list[dict] = []   # site-specific (school Wi-Fi, SSH gateway): added in the console
 
 
 def _net(value: str) -> str:
