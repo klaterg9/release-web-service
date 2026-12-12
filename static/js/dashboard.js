@@ -154,7 +154,7 @@ function codexSection(i) {
       ${step('내 PC · Codex 앱', 'Codex 앱에서 서버 연결', `Codex 앱에서 SSH 원격 연결을 추가할 때 아래 값을 입력하세요. 호스트 목록에 <code>${alias}</code> 가 보이면 그걸 골라도 됩니다. 작업 폴더는 <code>/home/${u}</code> 아래에 만드세요.`, '',
         inlineInfo(row('SSH 대상 (user@host)', `${u}@${host}`) + row('호스트 (Host)', host) + row('포트 (Port)', String(port)) + row('사용자 (User)', u)
           + `<tr><th>개인 키 (IdentityFile)</th><td><div class="text-sm muted">키 파일 경로를 물으면 내 PC 에서 아래 명령을 실행해 나온 <strong>전체 경로</strong>를 붙여넣으세요.</div>${codeBox(keyPathCmd(os))}</td></tr>`))}
-      ${step('서버', '(앱 대신) 터미널에서 바로 쓰기', '4단계처럼 접속한 뒤 프로젝트 폴더에서 <code>codex</code> 를 실행해도 됩니다.', `mkdir -p ~/myapp && cd ~/myapp\ncodex`)}`;
+      ${step('서버', '(앱 대신) 터미널에서 바로 쓰기', '4단계처럼 접속한 뒤 홈(<code>~</code>)에서 바로 <code>codex</code> 를 실행해도 됩니다. 프로젝트 폴더(<code>~/myapp</code>)는 Codex 가 알아서 만들고 그 안에서 작업합니다.', 'codex')}`;
   const unregister = `grep -vF '$k' ~/.ssh/authorized_keys > ~/.ssh/ak.tmp; mv ~/.ssh/ak.tmp ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys`;
   const removal = (steps, note = '인스턴스가 초기화되어 서버의 키가 이미 지워졌다면 1단계는 건너뜁니다.') => `<h3 class="mt-5">키 삭제</h3>
     <p class="text-muted text-sm">키를 새로 만들거나 더 이상 쓰지 않을 때 순서대로 실행하세요. ${note}</p>
@@ -183,7 +183,7 @@ function codexSection(i) {
     start: `<ol class="steps">
       ${step('내 PC · 터미널', '서버에 접속', 'Windows 는 PowerShell, macOS·Linux 는 터미널에서 실행하세요. 처음이면 <code>yes</code> 를 입력하고, 비밀번호는 아래 값을 복사해 붙여넣습니다 (입력해도 화면에 표시되지 않습니다). 서버 프롬프트(<code>' + u + '@' + u + ':~$</code>)가 나오면 성공입니다.', i.ssh.command, inlineInfo(pwRow))}
       ${step('서버', 'Claude Code 설치 (처음 한 번)', '1단계로 접속한 서버 창에서 실행하세요. 홈 디렉터리(<code>~/.local</code>)에 설치되므로 <code>sudo</code> 는 필요 없습니다.', 'curl -fsSL https://claude.ai/install.sh | bash\nsource ~/.bashrc\nclaude --version')}
-      ${step('서버', 'Claude Code 실행·로그인', '프로젝트 폴더에서 <code>claude</code> 를 실행합니다. 처음에는 로그인 주소가 나오니 <strong>내 PC 브라우저</strong>에서 열고, 표시된 코드를 터미널에 붙여넣으세요.', `mkdir -p ~/myapp && cd ~/myapp\nclaude`)}
+      ${step('서버', 'Claude Code 실행·로그인', '홈(<code>~</code>)에서 바로 <code>claude</code> 를 실행합니다. 프로젝트 폴더(<code>~/myapp</code>)는 Claude 가 알아서 만들고 그 안에서 작업합니다. 처음에는 로그인 주소가 나오니 <strong>내 PC 브라우저</strong>에서 열고, 표시된 코드를 터미널에 붙여넣으세요.', 'claude')}
     </ol>`,
     github: `<ol class="steps">
       ${step('서버', '서버에서 키 만들기', '실습 서버에 SSH 로 접속한 상태에서 실행하세요. 이미 키가 있으면 덮어쓰지 않습니다.', `[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -C "${u}@rws" -f ~/.ssh/id_ed25519 -N ""\ncat ~/.ssh/id_ed25519.pub`)}
