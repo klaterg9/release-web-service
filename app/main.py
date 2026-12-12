@@ -43,6 +43,7 @@ _busy_lock = threading.Lock()
 @app.on_event("startup")
 def _startup():
     db.init()
+    config.apply_mem_settings(db.get_settings())
     images.seed()
     images.cleanup_uploads()
     auth.seed_accounts()
@@ -1161,6 +1162,7 @@ def api_export(s=Depends(require_admin)):
 @app.get("/api/admin/settings")
 def api_get_settings(s=Depends(require_admin)):
     return {**db.get_settings(), "fair_mem_mb": fair_mem_mb(), "mem_capacity_mb": config.mem_capacity_mb(),
+            "detected_host_mem_mb": config.detected_host_mem_mb(),
             "images": images.labels(), "brand_name": brand.name(), "logo_url": brand.logo_url(),
             "brand_default": config.BRAND, "logo_max_kb": brand.LOGO_MAX_BYTES // 1024}
 
@@ -1169,7 +1171,7 @@ def api_get_settings(s=Depends(require_admin)):
 def api_put_settings(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     allowed = {"ssh_host": str, "site_url": str, "notice": str, "default_home_quota_mb": int,
                "default_rootfs_mb": int, "default_mem_mb": int, "default_cpus": float, "default_proxy_port": int,
-               "default_image": str, "brand_name": str}
+               "default_image": str, "brand_name": str, "host_mem_mb": int, "host_reserve_mb": int}
     vals = {}
     for k, typ in allowed.items():
         if k in body:
@@ -1180,7 +1182,12 @@ def api_put_settings(req: Request, body: dict = Body(...), s=Depends(require_adm
         raise ValueError("사이트 이름은 1~20자로 입력하세요.")
     if "site_url" in vals and not vals["site_url"].startswith(("http://", "https://")):
         raise ValueError("사이트 주소는 http:// 또는 https:// 로 시작해야 합니다.")
+    if "host_mem_mb" in vals and not (vals["host_mem_mb"] == 0 or 1024 <= vals["host_mem_mb"] <= 4 * 1024 * 1024):
+        raise ValueError("호스트 메모리는 0(자동) 또는 1024MB 이상으로 입력하세요.")
+    if "host_reserve_mb" in vals and not (0 <= vals["host_reserve_mb"] <= 1024 * 1024):
+        raise ValueError("호스트 예약 메모리 값이 올바르지 않습니다.")
     db.set_settings(vals)
+    config.apply_mem_settings(db.get_settings())
     db.log_event("admin.settings", actor=s["username"], ip=client_ip(req), **vals)
     agentdoc.sync_async()
     return {"ok": True}

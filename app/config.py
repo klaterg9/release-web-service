@@ -99,7 +99,18 @@ QUOTA_PROJECT_BASE = _env_int("RWS_QUOTA_PROJECT_BASE", 1000)
 HOST_RESERVE_MB = _env_int("RWS_HOST_RESERVE_MB", 1536)  # RAM kept for the host (OS, docker, nginx, control plane)
 
 
-def host_mem_mb() -> int:
+# Admin overrides from the settings page (pushed in by main via apply_mem_settings).
+# host_mem_mb 0 = use what the kernel reports. Useful when the hypervisor balloons memory
+# away so MemTotal is lower than what the VM was actually given.
+_mem_overrides = {"host_mem_mb": 0, "host_reserve_mb": HOST_RESERVE_MB}
+
+
+def apply_mem_settings(settings: dict):
+    _mem_overrides["host_mem_mb"] = max(0, int(settings.get("host_mem_mb") or 0))
+    _mem_overrides["host_reserve_mb"] = max(0, int(settings.get("host_reserve_mb", HOST_RESERVE_MB)))
+
+
+def detected_host_mem_mb() -> int:
     with open("/proc/meminfo") as f:
         for line in f:
             if line.startswith("MemTotal:"):
@@ -107,9 +118,17 @@ def host_mem_mb() -> int:
     return 8192
 
 
+def host_mem_mb() -> int:
+    return _mem_overrides["host_mem_mb"] or detected_host_mem_mb()
+
+
+def host_reserve_mb() -> int:
+    return _mem_overrides["host_reserve_mb"]
+
+
 def mem_capacity_mb() -> int:
     """RAM that can be promised to workspaces without overcommitting the host."""
-    return max(0, host_mem_mb() - HOST_RESERVE_MB)
+    return max(0, host_mem_mb() - host_reserve_mb())
 
 
 def fair_mem_mb(accounts: int | None = None) -> int:
@@ -130,6 +149,8 @@ DEFAULT_SETTINGS = {
     "default_rootfs_mb": 512,
     "default_mem_mb": fair_mem_mb(),
     "default_cpus": 1.0,
+    "host_mem_mb": 0,                   # 0 = auto (kernel MemTotal)
+    "host_reserve_mb": HOST_RESERVE_MB,
     "default_proxy_port": _env_int("RWS_DEFAULT_PROXY_PORT", 3000),
     "default_image": "codex",
     "ssh_port_start": _env_int("RWS_SSH_PORT_START", 50000),   # user00; userNN gets start + NN
