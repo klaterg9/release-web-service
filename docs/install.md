@@ -27,6 +27,13 @@ RWS 를 새 서버에 설치하는 방법입니다. 일은 세 단계로 나뉩�
 - 아키텍처는 amd64 기준으로 만들어져 있습니다. arm64 서버도 동작하지만 워크스페이스 이미지를 그 서버에서 빌드해야 합니다.
 - 메모리는 `(호스트 RAM − 1.5GB) ÷ 계정 수` 로 계정당 기본값이 정해집니다. 계정 수는 `.env` 의 `RWS_USER_COUNT` 입니다.
 
+### 메모리 한도와 순간 허용량
+- 계정의 메모리 한도는 컨테이너 cgroup 의 `memory.high` 로 걸립니다. 넘으면 바로 죽지 않고, 커널이 그 컨테이너의 메모리부터 회수(캐시 → 스왑)하며 느려집니다.
+- 강제 종료 상한(`memory.max`)은 **한도 + 순간 허용량**(기본 512MB)이고, 같은 양만큼 스왑을 쓸 수 있습니다. 768MB 계정이면 평소 768MB, 순간 최대 1,280MB 입니다.
+- 순간 허용량은 관리 콘솔 › 설정 › 호스트 메모리에서 바꾸며, 저장하면 모든 인스턴스에 바로 적용됩니다. 0이면 한도에서 바로 종료됩니다(예전 동작).
+- 스왑이 없어도 동작하지만, 그때는 한도를 넘은 메모리를 내보낼 곳이 없어 느려지다가 상한에서 종료됩니다. `install.sh` 가 스왑 파일을 만들어 둡니다.
+- 클라우드·가상화 VM 에서 `free -m` 의 total 이 할당받은 메모리보다 작으면 하이퍼바이저의 메모리 벌룬일 수 있습니다. 콘솔 › 설정 › 호스트 메모리에 실제 용량을 넣거나, 호스트에서 벌룬을 끄세요.
+
 ---
 
 ## 1. 서버 준비
@@ -42,11 +49,12 @@ sudo scripts/install.sh --domain lab.example.com          # 먼저 --dry-run 으
 1. **패키지**: `docker.io nginx python3-venv xfsprogs curl` (Docker 공식 저장소의 `docker-ce` 가 이미 있으면 그대로 씀)
 2. **데이터 볼륨**: `/var/lib/rws-xfs.img`(기본 40GB, `--data-size`)을 XFS 로 만들어 `/srv/rws-data` 에 `prjquota` 로 마운트하고 `/etc/fstab` 에 등록 → [2장](#2-데이터-볼륨-xfs)
 3. **Docker 데이터 위치**를 `/srv/rws-data/docker` 로 옮김 (`/etc/docker/daemon.json`) → [3장](#3-docker-데이터-위치)
-4. **Python 가상환경** `.venv` + `requirements.txt`
-5. **`.env`**: 없으면 `.env.example` 을 복사해 도메인과 무작위 학생 기본 비밀번호를 채움
-6. **nginx 사이트 + systemd 유닛** 설치 (`scripts/render-deploy.sh --install`). 기본 nginx 사이트(`sites-enabled/default`)는 포트 80 을 두고 겹쳐서 비활성화합니다
-7. **워크스페이스 이미지** `rws-workspace:basic`, `rws-workspace:codex` 빌드 (10분 정도, `--skip-images` 로 미루고 콘솔에서 빌드 가능)
-8. **서비스 시작** `rws`, `rws-codex-update.timer` 를 켜고 응답을 확인한 뒤 **관리자 초기 비밀번호**를 출력
+4. **스왑 파일** `/swap.rws` (기본 2GB, `.env` 의 `RWS_SWAP_MB`, 0이면 건너뜀)을 만들고 `/etc/fstab` 에 등록, `vm.swappiness=10`. 이미 스왑이 있으면 그대로 둡니다 → 아래 ‘메모리 한도와 순간 허용량’
+5. **Python 가상환경** `.venv` + `requirements.txt`
+6. **`.env`**: 없으면 `.env.example` 을 복사해 도메인과 무작위 학생 기본 비밀번호를 채움
+7. **nginx 사이트 + systemd 유닛** 설치 (`scripts/render-deploy.sh --install`). 기본 nginx 사이트(`sites-enabled/default`)는 포트 80 을 두고 겹쳐서 비활성화합니다
+8. **워크스페이스 이미지** `rws-workspace:basic`, `rws-workspace:codex` 빌드 (10분 정도, `--skip-images` 로 미루고 콘솔에서 빌드 가능)
+9. **서비스 시작** `rws`, `rws-codex-update.timer` 를 켜고 응답을 확인한 뒤 **관리자 초기 비밀번호**를 출력
 
 끝나면 `http://<서버 주소>/admin/setup` 으로 접속해 `admin` / 출력된 비밀번호로 로그인합니다. 첫 로그인 때 관리자 비밀번호를 바꿉니다.
 
