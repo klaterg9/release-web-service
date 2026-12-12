@@ -65,6 +65,7 @@ def _startup():
         docker_mgr.harden_all()
     except Exception:
         log.exception("sshd hardening failed")
+    threading.Thread(target=docker_mgr.apply_mem_all, daemon=True).start()   # memory.high + burst caps
     for name in migrated:  # running workspaces still have the old shared password
         try:
             docker_mgr.set_password(name, db.q1("SELECT ssh_password FROM users WHERE username=?", (name,))["ssh_password"])
@@ -1171,7 +1172,7 @@ def api_get_settings(s=Depends(require_admin)):
 def api_put_settings(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     allowed = {"ssh_host": str, "site_url": str, "notice": str, "default_home_quota_mb": int,
                "default_rootfs_mb": int, "default_mem_mb": int, "default_cpus": float, "default_proxy_port": int,
-               "default_image": str, "brand_name": str, "host_mem_mb": int, "host_reserve_mb": int}
+               "default_image": str, "brand_name": str, "host_mem_mb": int, "host_reserve_mb": int, "mem_burst_mb": int}
     vals = {}
     for k, typ in allowed.items():
         if k in body:
@@ -1186,8 +1187,13 @@ def api_put_settings(req: Request, body: dict = Body(...), s=Depends(require_adm
         raise ValueError("호스트 메모리는 0(자동) 또는 1024MB 이상으로 입력하세요.")
     if "host_reserve_mb" in vals and not (0 <= vals["host_reserve_mb"] <= 1024 * 1024):
         raise ValueError("호스트 예약 메모리 값이 올바르지 않습니다.")
+    if "mem_burst_mb" in vals and not (0 <= vals["mem_burst_mb"] <= 8192):
+        raise ValueError("순간 허용량은 0~8192MB 사이로 입력하세요.")
+    burst_changed = "mem_burst_mb" in vals and vals["mem_burst_mb"] != db.get_settings().get("mem_burst_mb")
     db.set_settings(vals)
     config.apply_mem_settings(db.get_settings())
+    if burst_changed:
+        threading.Thread(target=docker_mgr.apply_mem_all, daemon=True).start()
     db.log_event("admin.settings", actor=s["username"], ip=client_ip(req), **vals)
     agentdoc.sync_async()
     return {"ok": True}

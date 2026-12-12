@@ -49,7 +49,7 @@ DATA="${RWS_DATA_MOUNT:-/srv/rws-data}"
 PORT="${RWS_PORT:-8100}"
 
 # ---------------------------------------------------------------------------
-say "1/8 packages (docker, nginx, python venv, xfsprogs)"
+say "1/9 packages (docker, nginx, python venv, xfsprogs)"
 need=()
 for pkg in docker.io nginx python3-venv xfsprogs curl; do
   dpkg -s "$pkg" >/dev/null 2>&1 || need+=("$pkg")
@@ -65,7 +65,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-say "2/8 data volume $DATA (XFS with project quota)"
+say "2/9 data volume $DATA (XFS with project quota)"
 fs=$(findmnt -no FSTYPE,OPTIONS --mountpoint "$DATA" 2>/dev/null || true)
 if [[ "$fs" == xfs* ]] && [[ "$fs" =~ (prjquota|pquota) ]]; then
   info "already mounted: $fs"
@@ -91,7 +91,7 @@ fi
 run mkdir -p "$DATA/app" "$DATA/homes" "$DATA/hostkeys"
 
 # ---------------------------------------------------------------------------
-say "3/8 Docker data on the volume (needed for per-account system disk limits)"
+say "3/9 Docker data on the volume (needed for per-account system disk limits)"
 cur_root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo "")
 if [ "$cur_root" = "$DATA/docker" ]; then
   info "already $cur_root"
@@ -119,7 +119,32 @@ PY
 fi
 
 # ---------------------------------------------------------------------------
-say "4/8 Python environment"
+say "4/9 swap file (lets a workspace go over its memory limit briefly instead of being killed)"
+SWAP_MB="${RWS_SWAP_MB:-2048}"
+if [ "$SWAP_MB" = 0 ]; then
+  info "skipped (RWS_SWAP_MB=0)"
+elif [ "$(awk 'NR>1{n++} END{print n+0}' /proc/swaps)" -gt 0 ]; then
+  info "swap already active: $(awk 'NR>1{printf "%s %dMB ", $1, $3/1024}' /proc/swaps)"
+else
+  free_mb=$(( $(df --output=avail -k / | tail -1) / 1024 ))
+  if [ "$free_mb" -lt $(( SWAP_MB + 4096 )) ]; then
+    info "not enough free space on / for a ${SWAP_MB}MB swap file (free ${free_mb}MB); skipped"
+  else
+    run fallocate -l "${SWAP_MB}M" /swap.rws
+    run chmod 600 /swap.rws
+    run mkswap /swap.rws
+    run swapon /swap.rws
+    if ! grep -qs '^/swap.rws ' /etc/fstab; then
+      if [ "$DRY" = 1 ]; then info "[dry-run] append to /etc/fstab: /swap.rws none swap sw 0 0"; else echo "/swap.rws none swap sw 0 0" >> /etc/fstab; fi
+    fi
+  fi
+fi
+# Use swap only under real memory pressure (default 60 swaps much earlier).
+if [ "$DRY" = 1 ]; then info "[dry-run] vm.swappiness=10 in /etc/sysctl.d/90-rws.conf"
+else echo "vm.swappiness=10" > /etc/sysctl.d/90-rws.conf; sysctl -q -p /etc/sysctl.d/90-rws.conf; fi
+
+# ---------------------------------------------------------------------------
+say "5/9 Python environment"
 if [ -x "$RWS_DIR/.venv/bin/uvicorn" ]; then
   info "already set up (.venv)"
 else
@@ -128,7 +153,7 @@ fi
 run "$RWS_DIR/.venv/bin/pip" install -q -r "$RWS_DIR/requirements.txt"
 
 # ---------------------------------------------------------------------------
-say "5/8 settings file (.env)"
+say "6/9 settings file (.env)"
 if [ -f "$RWS_DIR/.env" ]; then
   info "keeping existing .env"
   [ -z "$DOMAIN" ] || info "note: --domain ignored because .env exists (change RWS_DOMAIN there or in the console)"
@@ -146,11 +171,11 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-say "6/8 nginx site + systemd units"
+say "7/9 nginx site + systemd units"
 run "$RWS_DIR/scripts/render-deploy.sh" --install
 
 # ---------------------------------------------------------------------------
-say "7/8 workspace images"
+say "8/9 workspace images"
 if [ "$SKIP_IMAGES" = 1 ]; then
   info "skipped (--skip-images): build them in the console › 초기 설정 › 이미지 빌드"
 else
@@ -166,7 +191,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-say "8/8 start the portal"
+say "9/9 start the portal"
 run systemctl enable --now rws rws-codex-update.timer
 if [ "$DRY" = 1 ]; then exit 0; fi
 for _ in $(seq 1 30); do
