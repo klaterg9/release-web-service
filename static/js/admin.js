@@ -845,7 +845,7 @@ async function pageSettings(_, alive) {
           <div class="form-row" style="--cols:3">
             <div class="field"><label>호스트 메모리 (MB)</label><input class="input" name="host_mem_mb" type="number" step="1024" min="0" value="${s.host_mem_mb || 0}"><span class="hint">0이면 자동 (커널 인식 ${s.detected_host_mem_mb}MB). VM 메모리 벌룬 등으로 실제보다 작게 보일 때 직접 입력하세요.</span></div>
             <div class="field"><label>호스트 예약 메모리 (MB)</label><input class="input" name="host_reserve_mb" type="number" step="128" min="0" value="${s.host_reserve_mb}"><span class="hint">OS·Docker·nginx·콘솔용으로 남겨 둘 메모리</span></div>
-            <div class="field"><label>순간 허용량 (MB)</label><input class="input" name="mem_burst_mb" type="number" step="128" min="0" max="8192" value="${s.mem_burst_mb}"><span class="hint">계정 한도를 넘으면 느려지고(스왑 사용), 한도 + 이 값을 넘으면 종료됩니다. 0이면 한도에서 바로 종료. 저장하면 모든 인스턴스에 즉시 적용됩니다.</span></div>
+            <div class="field"><label>순간 허용량 (MB)</label><input class="input" name="mem_burst_mb" type="number" step="128" min="0" max="8192" value="${s.mem_burst_mb}"><span class="hint">계정 메모리 한도를 넘으면 이만큼까지 스왑을 써서 느려지기만 하고, 그것도 넘으면 종료됩니다. 0이면 한도에서 바로 종료. 저장하면 모든 인스턴스에 즉시 적용됩니다.</span></div>
           </div>
           <span class="hint" id="memCapHint">현재 수용량 ${s.mem_capacity_mb}MB</span>
           <div class="form-actions"><button class="btn btn-primary" type="submit">저장</button></div>

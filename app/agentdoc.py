@@ -75,7 +75,7 @@ def render(username: str) -> str:
 ## 서버 사양
 - Ubuntu 22.04 (Docker 컨테이너) · Node.js 22 · Python 3.10 · {tools} · `sudo` 사용 가능
 - {u['cpus']:g} vCPU · **메모리 {_mb(u['mem_mb'])}** · 홈 디스크 {_mb(u['home_quota_mb'])} (`~` 밖 시스템 영역 {_mb(u['rootfs_mb'])})
-- 메모리를 넘으면 스왑을 쓰며 크게 느려지고, 조금 더 넘으면 프로세스가 강제 종료된다. 아래 ‘자원 아껴 쓰기’를 반드시 따르고, 무거운 작업이 불가피하면 먼저 사용자에게 알린다.
+- 메모리를 넘으면 디스크 스왑을 쓰며 크게 느려지고, 스왑 여유까지 다 쓰면 프로세스가 강제 종료된다. 아래 ‘자원 아껴 쓰기’를 반드시 따르고, 무거운 작업이 불가피하면 먼저 사용자에게 알린다.
 - 전역 npm 패키지는 `~/.npm-global` 에 설치된다 (`npm i -g` 에 sudo 불필요).
 
 ## 자원 아껴 쓰기 (이 서버의 최우선 원칙)
@@ -102,7 +102,7 @@ def render(username: str) -> str:
 - 업로드 파일·로그가 끝없이 쌓이지 않게 크기 제한이나 정리를 넣는다.
 
 ### 사용량 확인
-- `free`·`top` 은 서버 전체 메모리를 보여 주므로 이 인스턴스의 사용량이 아니다. 이 인스턴스 사용량·한도는: `echo "$(( $(grep '^anon ' /sys/fs/cgroup/memory.stat | cut -d' ' -f2) / 1048576 ))MB / $(( $(cat /sys/fs/cgroup/memory.high) / 1048576 ))MB"` (`memory.high` 가 `max` 면 `memory.max` 를 본다)
+- `free`·`top` 은 서버 전체 메모리를 보여 주므로 이 인스턴스의 사용량이 아니다. 이 인스턴스 사용량·한도는: `echo "$(( $(grep '^anon ' /sys/fs/cgroup/memory.stat | cut -d' ' -f2) / 1048576 ))MB / $(( $(cat /sys/fs/cgroup/memory.max) / 1048576 ))MB"`
 - 메모리를 많이 쓰는 프로세스: `ps -eo rss,args --sort=-rss | head` (RSS 단위 KB)
 - 안 쓰는 서버는 끈다: `tmux ls` → `tmux kill-session -t <이름>`
 

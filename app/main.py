@@ -65,7 +65,7 @@ def _startup():
         docker_mgr.harden_all()
     except Exception:
         log.exception("sshd hardening failed")
-    threading.Thread(target=docker_mgr.apply_mem_all, daemon=True).start()   # memory.high + burst caps
+    threading.Thread(target=docker_mgr.apply_mem_all, daemon=True).start()   # RAM limit + swap burst (settings may have changed)
     for name in migrated:  # running workspaces still have the old shared password
         try:
             docker_mgr.set_password(name, db.q1("SELECT ssh_password FROM users WHERE username=?", (name,))["ssh_password"])

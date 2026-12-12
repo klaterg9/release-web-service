@@ -151,7 +151,7 @@ DEFAULT_SETTINGS = {
     "default_cpus": 1.0,
     "host_mem_mb": 0,                   # 0 = auto (kernel MemTotal)
     "host_reserve_mb": HOST_RESERVE_MB,
-    "mem_burst_mb": _env_int("RWS_MEM_BURST_MB", 512),  # hard cap = account limit + this (0 = no burst)
+    "mem_burst_mb": _env_int("RWS_MEM_BURST_MB", 512),  # swap a workspace may use past its RAM limit (0 = killed at the limit)
     "default_proxy_port": _env_int("RWS_DEFAULT_PROXY_PORT", 3000),
     "default_image": "codex",
     "ssh_port_start": _env_int("RWS_SSH_PORT_START", 50000),   # user00; userNN gets start + NN

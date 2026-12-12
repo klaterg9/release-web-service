@@ -4,7 +4,6 @@ import shutil
 import subprocess
 import threading
 from collections import defaultdict
-from pathlib import Path
 
 import docker
 from docker.errors import APIError, NotFound
@@ -162,8 +161,8 @@ def _create(username, user):
         port_bindings={22: ("0.0.0.0", user["ssh_port"])},
         binds=[f"{hd}:/home/{username}:rw", f"{kd}:/etc/ssh/rws_keys:rw",
                f"{kd}:/etc/ssh/gws_keys:rw"],   # gws_keys: images built before the RWS rename
-        mem_limit=f"{_mem_hard_mb(user['mem_mb'])}m",
-        memswap_limit=f"{_mem_hard_mb(user['mem_mb']) + mem_burst_mb()}m",
+        mem_limit=f"{user['mem_mb']}m",
+        memswap_limit=f"{_memswap_mb(user['mem_mb'])}m",
         nano_cpus=int(float(user["cpus"]) * 1e9),
         pids_limit=1024,
         storage_opt={"size": f"{user['rootfs_mb']}M"},
@@ -181,52 +180,21 @@ def _create(username, user):
     )
 
 
-# ---- memory: soft limit + burst -----------------------------------------------
-# An account's memory limit is applied as cgroup memory.high: past it the kernel
-# reclaims that container first (page cache, then swap) and slows it down instead of
-# killing it. The OOM-kill cap (memory.max) sits mem_burst_mb above, and the same
-# amount of swap is allowed, so a short spike (npm install, a build) survives.
-# Docker has no option for memory.high, so it is written to the cgroup after each start.
+# ---- memory: RAM limit + swap burst ----------------------------------------
+# RAM is capped at the account limit (memory.max). Past it the kernel swaps that
+# container out instead of killing it, up to mem_burst_mb of swap (memory.swap.max);
+# only when that is full too is the process OOM-killed. A short spike (npm install,
+# a build) slows down but survives. memory.high is deliberately not used: once a
+# container is over it and has no swap left, the kernel throttles it indefinitely
+# (it never reaches memory.max, so it hangs instead of being killed).
 
 def mem_burst_mb() -> int:
     return max(0, int(db.get_settings().get("mem_burst_mb") or 0))
 
 
-def _mem_hard_mb(mem_mb) -> int:
+def _memswap_mb(mem_mb) -> int:
+    """Docker's MemorySwap is RAM + swap."""
     return int(mem_mb) + mem_burst_mb()
-
-
-def _cgroup_dir(c) -> Path | None:
-    pid = (c.attrs.get("State") or {}).get("Pid") or 0
-    if not pid:
-        return None
-    try:
-        with open(f"/proc/{pid}/cgroup") as f:
-            for line in f:
-                if line.startswith("0::"):
-                    d = Path("/sys/fs/cgroup") / line[3:].strip().lstrip("/")
-                    return d if (d / "memory.high").exists() else None
-    except OSError:
-        return None
-    return None
-
-
-def apply_mem_high(username, mem_mb=None):
-    """Write memory.high for a running workspace (no-op when stopped or burst is 0)."""
-    c = get_container(username)
-    if not c or c.status != "running":
-        return
-    if mem_mb is None:
-        mem_mb = _user(username)["mem_mb"]
-    d = _cgroup_dir(c)
-    if d is None:
-        log.warning("memory.high: cgroup of %s not found", username)
-        return
-    val = "max" if mem_burst_mb() == 0 else str(int(mem_mb) * 1024 * 1024)
-    try:
-        (d / "memory.high").write_text(val)
-    except OSError as e:
-        log.warning("memory.high for %s: %s", username, e)
 
 
 def apply_mem_all():
@@ -306,7 +274,6 @@ def start(username):
             except APIError as e:
                 raise InstanceError(f"start failed: {e.explanation}")
         _wait_user_ready(username)
-        apply_mem_high(username, u["mem_mb"])
         _apply_password(username, u["ssh_password"])
         harden_sshd(username)
 
@@ -325,7 +292,6 @@ def restart(username):
         return start(username)
     c.restart(timeout=10)
     _wait_user_ready(username)
-    apply_mem_high(username)
     _apply_password(username, _user(username)["ssh_password"])
     harden_sshd(username)
 
@@ -360,12 +326,10 @@ def apply_resources(username, mem_mb, cpus):
     if c:
         # docker-py's update() has no nano_cpus, so call the Engine API directly.
         api = client().api
-        hard = _mem_hard_mb(mem_mb) * 1024 * 1024
-        swap = hard + mem_burst_mb() * 1024 * 1024
         res = api._post_json(api._url("/containers/{0}/update", c.id),
-                             data={"Memory": hard, "MemorySwap": swap, "NanoCpus": int(float(cpus) * 1e9)})
+                             data={"Memory": int(mem_mb) * 1024 * 1024, "MemorySwap": _memswap_mb(mem_mb) * 1024 * 1024,
+                                   "NanoCpus": int(float(cpus) * 1e9)})
         api._raise_for_status(res)
-        apply_mem_high(username, mem_mb)
 
 
 def set_password(username, password):
@@ -465,10 +429,6 @@ def watch_starts():
                 for ev in events:
                     u = (ev.get("Actor", {}).get("Attributes", {}) or {}).get("rws.user")
                     if u in config.USERNAMES:
-                        try:
-                            apply_mem_high(u)   # restart policy / host reboot skip start()
-                        except Exception:
-                            log.exception("memory.high for %s failed", u)
                         threading.Thread(target=_autostart_safe, args=(u,), daemon=True).start()
             except Exception:
                 log.exception("docker event watch failed; retrying")
