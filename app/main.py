@@ -12,7 +12,9 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
+import segno
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -462,6 +464,25 @@ def _page_title(row: dict) -> str:
 @app.get("/releases")
 def releases_page(req: Request):
     return render_page(req, "releases.html")
+
+
+@lru_cache(maxsize=512)
+def _qr_svg(url: str) -> bytes:
+    buf = io.BytesIO()
+    segno.make(url, error="m").save(buf, kind="svg", border=2, omitsize=True, xmldecl=False,
+                                    dark="#000", light="#fff")
+    return buf.getvalue()
+
+
+@app.get("/api/public/qr.svg")
+def api_public_qr(req: Request, u: str = ""):
+    """QR code (SVG) for a page on this site: the release list and student deployments, shown large on screen.
+    Only this site's own addresses, so it is not a general-purpose QR service."""
+    p = urllib.parse.urlparse(u)
+    hosts = {config.SITE_DOMAIN, urllib.parse.urlparse(db.get_settings()["site_url"]).hostname, req.url.hostname}
+    if len(u) > 500 or p.scheme not in ("http", "https") or p.hostname not in hosts:
+        raise HTTPException(400, "이 사이트의 주소만 QR 코드로 만들 수 있습니다.")
+    return Response(_qr_svg(u), media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 VOTER_COOKIE = "rws_voter"

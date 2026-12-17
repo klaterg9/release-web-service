@@ -22,9 +22,11 @@
       <input class="input" id="q" type="search" placeholder="계정·제목·주소로 찾기" autocomplete="off" aria-label="검색">
       <div class="segmented" id="sort" role="group" aria-label="정렬"><button type="button" data-sort="name">계정순</button><button type="button" data-sort="likes">좋아요순</button></div>
       <button class="btn" id="refresh" type="button">새로고침</button>
+      <button class="btn rl-page-qr" id="pageQr" type="button" title="이 목록 페이지의 QR 코드를 크게 띄웁니다">이 페이지 QR</button>
     </div>
     <div id="list" class="rl-grid"><div class="loading"><span class="spinner"></span>불러오는 중</div></div>
     <p class="rl-foot" id="foot"></p>
   </main>
+<script src="/static/js/qr.js"></script>
 <script src="/static/js/releases.js"></script>
 </body></html>

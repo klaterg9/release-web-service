@@ -26,9 +26,11 @@
 }
 .rl-link:hover { text-decoration: none; }
 .rl-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.rl-link .rl-url { padding-right: 64px; }   /* room for the like button */
+.rl-link .rl-url { padding-right: 100px; }   /* room for the QR and like buttons */
+.rl-actions { position: absolute; right: var(--s3); bottom: var(--s3); display: flex; gap: 6px; }
+.rl-qr { width: 28px; height: 28px; margin: 0; border-radius: 14px; }
+.rl-page-qr { white-space: nowrap; }
 .rl-like {
-  position: absolute; right: var(--s3); bottom: var(--s3);
   display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px;
   border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface);
   font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-2); cursor: pointer;

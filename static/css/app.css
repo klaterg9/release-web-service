@@ -460,3 +460,24 @@ details.collapsible > summary:hover h2 { color: var(--primary); }
 .table th.sortable::after { content: '↕'; margin-left: 4px; font-size: 11px; opacity: .3; }
 .table th.sortable[aria-sort="ascending"]::after { content: '▲'; opacity: .9; color: var(--primary); }
 .table th.sortable[aria-sort="descending"]::after { content: '▼'; opacity: .9; color: var(--primary); }
+
+/* ---- large QR overlay (static/js/qr.js) ---------------------------------- */
+.qr-open { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; margin-left: 4px; vertical-align: middle;
+  border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text-2); cursor: pointer; }
+.qr-open:hover { color: var(--primary); border-color: var(--primary); }
+.qr-open svg { width: 16px; height: 16px; }
+.qr-overlay { position: fixed; inset: 0; z-index: 200; background: #19222d; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 56px 16px 16px; overflow: auto; }
+.qr-bar { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; }
+.qr-btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; cursor: pointer; }
+.qr-btn:hover { background: rgba(255,255,255,.18); }
+.qr-card { background: #fff; color: #16191f; border-radius: 16px; padding: clamp(16px, 3vmin, 40px); display: flex; flex-direction: column; align-items: center;
+  gap: clamp(6px, 1.2vmin, 14px); max-width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+.qr-title { font-size: clamp(22px, 4.2vmin, 52px); font-weight: 800; text-align: center; line-height: 1.2; max-width: 80vw; overflow-wrap: anywhere; }
+.qr-sub { font-size: clamp(14px, 2.4vmin, 28px); color: #545b64; text-align: center; max-width: 80vw; overflow-wrap: anywhere; }
+.qr-img { width: min(62vh, 84vw); height: min(62vh, 84vw); image-rendering: pixelated; display: block; }
+.qr-url { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(14px, 2.6vmin, 30px); font-weight: 600; text-align: center;
+  max-width: 84vw; overflow-wrap: anywhere; }
+.qr-hint { font-size: clamp(12px, 1.8vmin, 20px); color: #687078; }
+.qr-overlay:fullscreen { padding-top: 16px; }
+.qr-overlay:fullscreen .qr-img { width: min(70vh, 88vw); height: min(70vh, 88vw); }

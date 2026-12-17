@@ -41,7 +41,7 @@ function render() {
         <div class="rl-desc${r.description ? '' : ' none'}" title="${esc(r.description)}">${r.description ? esc(r.description) : '설명이 없습니다'}</div>
         <div class="rl-url" title="${esc(r.url)}">${esc(r.url)}</div>
       </a>
-      <button type="button" class="rl-like${r.liked ? ' on' : ''}" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${esc(r.username)} 사이트 좋아요" title="${r.liked ? '좋아요 취소' : '좋아요'}">${HEART}<span>${r.likes}</span></button>
+      <div class="rl-actions">${RWSQR.button(r.url, r.title || `${r.username}${r.is_default ? '' : ` · ${r.slug}`}`, r.title ? `${r.username}${r.is_default ? '' : ` · ${r.slug}`}` : (r.description || ''), 'qr-open rl-qr')}<button type="button" class="rl-like${r.liked ? ' on' : ''}" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${esc(r.username)} 사이트 좋아요" title="${r.liked ? '좋아요 취소' : '좋아요'}">${HEART}<span>${r.likes}</span></button></div>
     </div>`).join('')
     : `<div class="rl-empty"><strong>${rows.length ? '검색 결과가 없습니다' : '지금 실행 중인 사이트가 없습니다'}</strong>${rows.length ? '다른 검색어를 입력해 보세요.' : '학생이 앱을 실행하면 이곳에 자동으로 나타납니다.'}</div>`;
   const t = checkedAt ? new Date(checkedAt * 1000).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false }) : '—';
@@ -84,5 +84,6 @@ $('#sort').addEventListener('click', (e) => {
 });
 $('#q').addEventListener('input', render);
 $('#refresh').addEventListener('click', load);
+$('#pageQr').addEventListener('click', () => RWSQR.show({ url: location.origin + '/releases', title: document.title.replace(/^실습 배포 목록 · /, '') + ' 실습 배포 목록', sub: '지금 배포 중인 학생 사이트 모음' }));
 load();
 setInterval(() => { if (!document.hidden) load(); }, 30000);

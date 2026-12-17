@@ -371,7 +371,8 @@ async function pageProxies(_, alive) {
   let data = await api('GET', '/api/admin/proxies');
   if (!alive()) return;
   app.innerHTML = `${crumbs('관리 콘솔', '리버스 프록시')}
-    ${pageHeader('리버스 프록시', '승인된 계정의 공개 URL 과 현재 응답 상태입니다. 주소 추가·변경은 인스턴스의 배포 탭에서 합니다.')}
+    ${pageHeader('리버스 프록시', '승인된 계정의 공개 URL 과 현재 응답 상태입니다. 주소 추가·변경은 인스턴스의 배포 탭에서 합니다. QR 버튼을 누르면 발표·접속용으로 크게 띄웁니다.',
+      `<a class="btn" href="/releases" target="_blank" rel="noopener">릴리즈 사이트 ${ICONS.external.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-1px"')}</a><button class="btn" type="button" data-qr="${esc(location.origin + '/releases')}" data-qr-title="실습 배포 목록" data-qr-sub="지금 배포 중인 학생 사이트 모음">릴리즈 사이트 QR</button>`)}
     <div class="stack">
       <div class="grid grid-4" id="prTiles"></div>
       <div class="container">
@@ -400,7 +401,7 @@ async function pageProxies(_, alive) {
       <td><a href="/admin/instances/${r.username}"><strong>${r.username}</strong></a>${r.note ? `<div class="text-sm muted">${esc(r.note)}</div>` : ''}</td>
       <td>${r.is_default ? '<span class="badge">기본</span>' : esc(r.slug)}</td>
       <td><div class="desc-cell" title="${esc(r.description || '')}">${r.description ? esc(r.description) : '<span class="muted">—</span>'}</div></td>
-      <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="nowrap">${esc(r.url)} ${ICONS.external.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-1px"')}</a>${copyBtn(r.url)}</td>
+      <td><a href="${esc(r.url)}" target="_blank" rel="noopener" class="nowrap">${esc(r.url)} ${ICONS.external.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-1px"')}</a>${copyBtn(r.url)}${RWSQR.button(r.url, r.username + (r.is_default ? '' : ` · ${r.slug}`), r.description || '')}</td>
       <td class="num mono">${r.port}</td>
       <td class="nowrap">${r.strip_prefix ? 'prefix 제거' : 'prefix 유지'}</td>
       <td class="nowrap">${statusHtml(...PROXY_STATE[r.state])}</td>
@@ -514,7 +515,7 @@ function tabDeploy(i) {
       <button class="btn btn-primary" id="addProxy" ${extras >= i.max_extra_proxies ? 'disabled' : ''}>${ICONS.plus}배포 주소 추가</button></div>
     <div class="table-wrap"><table class="table"><thead><tr><th>이름 · 설명</th><th>공개 URL</th><th>업스트림</th><th>경로 전달</th><th>상태</th><th>생성</th><th class="num">작업</th></tr></thead><tbody>
     ${i.proxies.map((p) => `<tr><td><strong>${p.is_default ? '기본' : esc(p.slug)}</strong><div class="text-sm desc-cell ${p.description ? '' : 'muted'}" title="${esc(p.description || '')}">${p.description ? esc(p.description) : '설명 없음'}</div></td>
-      <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.path)}</a>${copyBtn(p.url)}</td>
+      <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.path)}</a>${copyBtn(p.url)}${RWSQR.button(p.url, i.username + (p.is_default ? '' : ` · ${p.slug}`), p.description || '')}</td>
       <td class="mono">${esc(i.private_ip)}:${p.port}</td>
       <td><div class="segmented seg-sm"><button data-amode="${p.id}" data-strip="1" class="${p.strip_prefix ? 'active' : ''}">제거</button><button data-amode="${p.id}" data-strip="0" class="${p.strip_prefix ? '' : 'active'}">유지</button></div></td>
       <td>${!running ? statusHtml('off', '인스턴스 중지') : p.listening ? statusHtml('ok', '응답 중') : statusHtml('warn', '앱 대기 없음')}</td>
