@@ -195,7 +195,8 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
             environment={"RWS_USER": CHECK_USER, "RWS_UID": str(CHECK_UID), "TZ": config.TZ,
                          "GWS_USER": CHECK_USER, "GWS_UID": str(CHECK_UID)},
             tmpfs={"/etc/ssh/rws_keys": "", "/etc/ssh/gws_keys": "", f"/home/{CHECK_USER}": ""},
-            mem_limit="512m", pids_limit=256, init=True, labels={"rws.check": "1"})
+            mem_limit="512m", pids_limit=256, init=True, cap_drop=config.WORKSPACE_CAP_DROP,
+            labels={"rws.check": "1"})
         deadline = time.time() + timeout
         while True:
             cont.reload()

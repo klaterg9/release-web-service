@@ -15,5 +15,7 @@ proxy_read_timeout 3600s;
 proxy_connect_timeout 3s;
 # A student response must not be able to widen a service worker scope to the portal.
 proxy_hide_header Service-Worker-Allowed;
+# ...nor clear the visitor's portal session and storage for the whole origin.
+proxy_hide_header Clear-Site-Data;
 error_page 502 503 504 = /_rws/unavailable;
 access_log @RWS_NGINX_PROXY_LOG@ rwsproxy;

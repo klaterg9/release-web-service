@@ -17,7 +17,9 @@ RUN if [ -n "$APT_MIRROR" ]; then sed -i "s#http://archive.ubuntu.com#$APT_MIRRO
  && apt-get clean && rm -rf /var/lib/apt/lists/* /root/.npm \
  && ln -sf /usr/share/zoneinfo/${TZ} /etc/localtime \
  && rm -f /etc/ssh/ssh_host_* /etc/update-motd.d/* /etc/legal \
- && mkdir -p /run/sshd /etc/ssh/rws_keys
+ && mkdir -p /run/sshd /etc/ssh/rws_keys \
+ && (setcap -r /usr/bin/ping 2>/dev/null || true)
+# ^ ping uses unprivileged ICMP sockets, so it keeps working in workspaces started without NET_RAW.
 COPY sshd_config /etc/ssh/sshd_config
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY skel/ /etc/skel/

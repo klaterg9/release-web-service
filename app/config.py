@@ -103,6 +103,9 @@ GATEWAY = os.environ.get("RWS_GATEWAY", str(_SUBNET_NET[1]))
 if _SUBNET_NET.num_addresses < 10 + USER_COUNT + 1:
     raise ValueError(f"RWS_SUBNET {SUBNET} is too small for {USER_COUNT} accounts")
 CONTAINER_PREFIX = "rws-"
+# Capabilities workspaces run without. NET_RAW: no raw sockets, so no ARP/IP spoofing of other
+# students on the shared bridge (ping still works through ICMP datagram sockets).
+WORKSPACE_CAP_DROP = ["NET_RAW"]
 UID_BASE = _env_int("RWS_UID_BASE", 2000)
 QUOTA_PROJECT_BASE = _env_int("RWS_QUOTA_PROJECT_BASE", 1000)
 

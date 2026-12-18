@@ -1,7 +1,7 @@
 # RWS 아키텍처와 주요 기술
 
 RWS 가 어떤 부품으로 이루어져 있고, 각 부분이 어떤 기술로 어떻게 동작하는지 정리한 문서입니다.
-설치 방법은 [install.md](install.md), 운영 요약은 [README](../README.md) 를 보세요.
+설치 방법은 [install.md](install.md), 보안은 [security.md](security.md), 운영 요약은 [README](../README.md) 를 보세요. English: [architecture.en.md](architecture.en.md)
 
 ## 1. 전체 구조
 
@@ -68,6 +68,7 @@ RWS 가 어떤 부품으로 이루어져 있고, 각 부분이 어떤 기술로 
 | 홈 용량 | XFS 프로젝트 쿼터 (계정마다 프로젝트 ID) — 기본 1.5GB |
 | 시스템 영역 | `storage_opt size` (overlay2 + XFS prjquota) — 기본 512MB |
 | CPU·프로세스 | `NanoCpus` (기본 1 vCPU), `pids_limit 1024` |
+| 권한 | Docker 기본 권한에서 `NET_RAW` 제거 (`config.WORKSPACE_CAP_DROP`). 이미지의 `ping` 은 파일 권한을 빼 일반 ICMP 소켓으로 동작 |
 | 재시작 | `restart_policy unless-stopped`, `init: true`(좀비 프로세스 정리) |
 | 로그 | json-file 5MB × 2 |
 | 계정 생성 | 이미지 엔트리포인트가 `RWS_USER`/`RWS_UID` 로 사용자를 만들고 `sshd -D` 실행 |
@@ -117,16 +118,18 @@ cgroup v2 위에서 Docker 의 메모리 한도 두 개를 씁니다.
 
 | 영역 | 구현 |
 |---|---|
-| 포털 비밀번호 | PBKDF2-SHA256 240,000회 + 계정별 salt. 학생은 첫 로그인 때 기본 비밀번호를 바꿔야 함 |
+| 포털 비밀번호 | PBKDF2-SHA256 240,000회 + 계정별 salt, 8~64자. 학생은 첫 로그인 때 기본 비밀번호를 바꿔야 함. 계정당 10번 실패 시 5분 잠금 |
 | 세션 | 무작위 토큰 쿠키(DB 에는 SHA-256 해시만 저장), 12시간. https 에서는 `__Host-` 접두어 + Secure |
 | CSRF | 학생 앱이 같은 도메인을 쓰므로, 모든 API 가 페이지에만 심어진 `X-CSRF-Token` 을 요구 |
 | 클릭재킹 | 포털 페이지 `X-Frame-Options: DENY`, `frame-ancestors 'none'` |
-| 쿠키 분리 | nginx 가 학생 앱으로 넘기는 요청에서 포털 세션 쿠키를 지움 |
+| 쿠키 분리 | nginx 가 학생 앱으로 넘기는 요청에서 포털 세션 쿠키를 지움. 학생 응답의 `Service-Worker-Allowed`·`Clear-Site-Data` 헤더 제거 |
 | SSH 비밀번호 | 포털과 별개로 계정마다 생성(`xxxx-xxxx-xxxx`). 학생은 SSH 키 등록 후 비밀번호 없이 접속 가능 |
 | sshd 강화 | 컨테이너 시작 때마다 `AllowUsers <계정>`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxStartups 10:30:30` 을 설정 맨 앞에 넣음 |
-| 컨테이너 격리 | `enable_icc=false`(컨테이너끼리 통신 차단). iptables 로 컨테이너 → 호스트(DNS 제외)·사설망(10/8, 192.168/16, 169.254/16) 신규 연결 차단 |
+| 컨테이너 격리 | `enable_icc=false`(컨테이너끼리 통신 차단), `NET_RAW` 권한 제거(브리지에서 ARP/IP 스푸핑 불가). iptables 로 컨테이너 → 호스트(DNS 제외)·사설망(10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16) 신규 연결 차단 |
 | 접속 차단 | fail2ban 4개 규칙(`sshd`, `rws-ssh`, `rws-ssh-invalid`, `rws-ssh-slow`). **설치 직후 모두 꺼짐** — 게이트웨이·NAT 뒤에서는 학생 전원이 한 IP 로 보이므로 화이트리스트를 먼저 넣고 켭니다 |
 | 블랙리스트 | iptables 체인 `RWS-BLOCK` (INPUT·DOCKER-USER 의 22번). DB 가 원본이라 재부팅 후 다시 만들어짐 |
+
+데이터 디렉터리 `/srv/rws-data/app`(DB·로그)은 권한 700 입니다. 위협 모델, 운영자 체크리스트, 알려진 한계는 [security.md](security.md) 에 있습니다.
 
 학생 SSH 실패는 컨테이너 sshd 로그를 수집기가 읽어 `/var/log/rws/ssh-auth.log` 에 한 줄씩 남기고, fail2ban 이 그 파일을 봅니다. Docker DNAT 뒤라 차단은 `DOCKER-USER` 체인에서 합니다.
 

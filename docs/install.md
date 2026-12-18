@@ -1,6 +1,6 @@
 # 설치 · 운영 가이드
 
-RWS 를 새 서버에 설치하는 방법입니다. 일은 세 단계로 나뉩니다.
+RWS 를 새 서버에 설치하는 방법입니다. 일은 세 단계로 나뉩니다. English: [install.en.md](install.en.md)
 
 | 단계 | 어디서 | 내용 |
 |---|---|---|
@@ -198,6 +198,7 @@ sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 50000:50018/tc
 - 설정 › 기본 리소스(메모리·CPU·디스크), 공지
 - 워크스페이스 이미지 › 추가 이미지 (`docs/workspace-image.md`)
 - 학생이 포털에 로그인하면 ‘승인 요청’이 생깁니다 → 인스턴스에서 승인하면 컨테이너가 만들어집니다
+- [security.md](security.md) 의 운영자 체크리스트 확인 (관리자·기본 비밀번호, fail2ban 화이트리스트, HTTPS)
 
 ---
 
@@ -247,7 +248,7 @@ sudo tar czf /root/rws-homes-$(date +%F).tgz -C /srv/rws-data homes
 cd ~/rws && git pull && .venv/bin/pip install -r requirements.txt
 sudo scripts/render-deploy.sh --install && sudo systemctl restart rws
 ```
-학생 컨테이너는 재시작되지 않습니다. 새 이미지는 콘솔에서 ‘이미지 빌드’ 후 계정별 ‘초기화’나 ‘이미지 변경’ 때 적용됩니다.
+학생 컨테이너는 재시작되지 않습니다. 새 이미지와 컨테이너 보안 설정(권한 제한 등)은 계정별 ‘초기화’, ‘이미지 변경’, 리소스 설정 저장으로 컨테이너를 다시 만들 때 적용됩니다.
 
 **제거**
 ```bash

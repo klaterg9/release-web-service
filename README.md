@@ -7,6 +7,8 @@
 - 환경변수(`RWS_*`), 서비스(`rws.service`), 이미지(`rws-workspace:*`), 데이터 경로(`/srv/rws-data`) 같은 내부 이름은 모두 `rws` 접두어를 씁니다.
 - 설치마다 다른 값(도메인, SSH 호스트, 계정 수, 시간대, 네트워크, 메모리)은 모두 `.env` 나 관리 콘솔 설정에 있고, 코드에는 특정 학교·서버의 주소가 들어 있지 않습니다.
 - 구조와 주요 기술(컨테이너·메모리·nginx 라우팅·보안·수집)은 **[docs/architecture.md](docs/architecture.md)** 에 자세히 있습니다.
+- 보안 설계·운영 체크리스트·알려진 한계: **[docs/security.md](docs/security.md)**
+- English: [README.en.md](README.en.md)
 
 ## 주요 변경 사항
 
@@ -19,6 +21,7 @@
 | AI 도구 | Codex·Claude 를 홈에서 바로 실행, `AGENTS.md`/`CLAUDE.md` 가 프로젝트를 `~/myapp` 에 만들도록 안내 |
 | QR 코드 | 관리 콘솔(리버스 프록시·배포 탭)과 릴리즈 사이트에서 각 사이트·릴리즈 목록 QR 을 크게 표시 (`/api/public/qr.svg`, 이 사이트 주소만) |
 | 표준화 | 시간대를 `RWS_TZ` 하나로 통일(통계 하루 경계, 비교 분석, Codex 업데이트 시각). 특정 학교·서버 주소를 저장소에서 제거 |
+| 보안 | 컨테이너 `NET_RAW` 제거(브리지 스푸핑 차단), 사설망 차단에 172.16/12·100.64/10 추가, 데이터 디렉터리 700, 포털 비밀번호 8자 이상, 학생 응답의 `Clear-Site-Data` 제거. [docs/security.md](docs/security.md) 신설 |
 
 ## 구성
 
@@ -86,7 +89,7 @@ DNS·HTTPS·방화벽·공유기 포워딩처럼 서버 밖에서 할 일과 수
 - 비밀번호 2종: 포털 로그인(기본값 `RWS_DEFAULT_PASSWORD`, 첫 로그인 시 학생이 변경) / SSH(계정별 자동 생성 `xxxx-xxxx-xxxx`, 포털에 표시)
   - 관리자: 로그인 비밀번호 초기화(기본값) · 재설정(임의 값) · SSH 비밀번호 재발급 — 인스턴스 작업 메뉴/우클릭
 
-- 학생 컨테이너끼리 통신 차단 (`enable_icc=false`), 컨테이너 → 호스트/사설망 신규 연결 차단 (iptables, 시작 시 자동 적용)
+- 학생 컨테이너끼리 통신 차단 (`enable_icc=false`), raw 소켓 권한(`NET_RAW`) 제거, 컨테이너 → 호스트/사설망 신규 연결 차단 (iptables, 시작 시 자동 적용)
 - 포털 세션 쿠키는 학생 앱으로 전달되지 않음 (nginx에서 제거)
 - 학생 앱이 같은 도메인을 쓰므로, 모든 API는 페이지 로드시에만 전달되는 CSRF 토큰을 요구하고 콘솔 페이지는 iframe/fetch로 읽을 수 없음
 

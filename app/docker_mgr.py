@@ -60,7 +60,9 @@ FIREWALL_RULES = [
     ("INPUT", ["-i", config.BRIDGE_IFACE, "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
     # ...and so are new connections into private networks (cloud VPC etc.).
     ("DOCKER-USER", ["-i", config.BRIDGE_IFACE, "-d", "10.0.0.0/8", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
+    ("DOCKER-USER", ["-i", config.BRIDGE_IFACE, "-d", "172.16.0.0/12", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
     ("DOCKER-USER", ["-i", config.BRIDGE_IFACE, "-d", "192.168.0.0/16", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
+    ("DOCKER-USER", ["-i", config.BRIDGE_IFACE, "-d", "100.64.0.0/10", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
     ("DOCKER-USER", ["-i", config.BRIDGE_IFACE, "-d", "169.254.0.0/16", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
 ]
 
@@ -133,7 +135,7 @@ def state(username) -> dict:
 def all_states() -> dict[str, dict]:
     out = {}
     refs = images.ref_map()
-    for c in client().containers.list(all=True, filters={"name": config.CONTAINER_PREFIX}):
+    for c in client().containers.list(all=True, filters={"label": "rws=1"}):
         name = c.name
         if not name.startswith(config.CONTAINER_PREFIX):
             continue
@@ -165,6 +167,10 @@ def _create(username, user):
         memswap_limit=f"{_memswap_mb(user['mem_mb'])}m",
         nano_cpus=int(float(user["cpus"]) * 1e9),
         pids_limit=1024,
+        # No raw sockets: a workspace could otherwise ARP-spoof another student's address on the
+        # shared bridge and receive its traffic. ping still works (ICMP datagram sockets; the
+        # images drop ping's file capability).
+        cap_drop=config.WORKSPACE_CAP_DROP,
         storage_opt={"size": f"{user['rootfs_mb']}M"},
         restart_policy={"Name": "unless-stopped"},
         init=True,

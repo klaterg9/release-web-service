@@ -45,6 +45,7 @@ _busy_lock = threading.Lock()
 @app.on_event("startup")
 def _startup():
     db.init()
+    config.APP_DATA.chmod(0o700)   # database (hashes, SSH passwords), logs, uploads: root only
     config.apply_mem_settings(db.get_settings())
     images.seed()
     images.cleanup_uploads()
@@ -311,8 +312,8 @@ def api_me(s=Depends(api_session)):
 
 
 def _check_new_password(new: str, username: str):
-    if len(new) < 4 or len(new) > 64:
-        raise ValueError("비밀번호는 4~64자여야 합니다.")
+    if len(new) < 8 or len(new) > 64:
+        raise ValueError("비밀번호는 8~64자여야 합니다.")
     if any(c in new for c in ":\n\r"):
         raise ValueError("비밀번호에 콜론(:)이나 줄바꿈은 사용할 수 없습니다.")
     if new == username:
@@ -330,8 +331,6 @@ def api_change_password(req: Request, body: dict = Body(...), s=Depends(api_sess
     if cur == new:
         raise ValueError("새 비밀번호가 현재 비밀번호와 같습니다.")
     _check_new_password(new, u["username"])
-    if u["role"] == "admin" and len(new) < 8:
-        raise ValueError("관리자 비밀번호는 8자 이상이어야 합니다.")
     # Portal login password only; the SSH password is managed separately.
     db.ex("UPDATE users SET password_hash=?, password_plain=NULL, must_change=0 WHERE username=?",
           (auth.hash_password(new), u["username"]))
@@ -886,7 +885,7 @@ def api_admin_distribute_memory(req: Request, body: dict = Body(default={}), s=D
 
 @app.post("/api/admin/ports/assign")
 def api_admin_assign_ports(req: Request, body: dict = Body(...), s=Depends(require_admin)):
-    """Assign sequential SSH ports (start, start+1, ...) to user00..user18 (stored only;
+    """Assign sequential SSH ports (start, start+1, ...) to every account, user00 onward (stored only;
     running containers pick them up when recreated)."""
     start = int(body.get("start", 0))
     if not (1024 <= start <= 65535 - config.USER_COUNT):
