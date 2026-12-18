@@ -1,6 +1,6 @@
 # Installation and operation guide
 
-How to install RWS on a new server. 한국어: [install.md](install.md)
+How to install RWS on a new server. 한국어: [install.ko.md](install.ko.md)
 
 The admin console UI is in Korean; screen names are given in English with the Korean label in parentheses.
 
@@ -201,7 +201,7 @@ Next:
 - Settings › Default resources (memory, CPU, disk), notice
 - Workspace images › additional images ([workspace-image.en.md](workspace-image.en.md))
 - Students who log in create an access request → approve it under Instances and their container is created
-- Go through the operator checklist in [SECURITY.md](../SECURITY.md) (admin password, default password, fail2ban whitelist, HTTPS)
+- Go through the operator checklist in [docs/security.en.md](security.en.md) (admin password, default password, fail2ban whitelist, HTTPS)
 
 ---
 
@@ -216,12 +216,13 @@ After changing: `sudo scripts/render-deploy.sh --install && sudo systemctl resta
 | `RWS_DATA_MOUNT` | /srv/rws-data | Change together with chapters 2–3 |
 | `RWS_SUBNET` | 172.30.0.0/24 | Change if it overlaps another network on the server; existing containers need a reset |
 | `RWS_NETWORK_MTU` | 1400 | Chapter 3 |
+| `RWS_LANG` | ko | Initial UI language (`ko`/`en`). Can be changed in the console under Settings › Language |
 | `RWS_TZ` | Asia/Seoul | Time zone of workspaces (rebuild images), day boundary of statistics, Codex update time (run `render-deploy.sh --install` again) |
 | `RWS_APT_MIRROR` | (official) | apt mirror for image builds, e.g. `http://mirror.kakao.com` in Korea |
 | `RWS_IMAGE_UPLOAD_MAX_MB` | 8192 | Console image upload limit |
 | `RWS_ADMIN_PASSWORD` | (random) | Used only when the database is first created |
 
-`RWS_DOMAIN`, `RWS_SITE_URL`, `RWS_SSH_HOST`, `RWS_DEFAULT_PASSWORD` and `RWS_BRAND` are only **initial values**; once saved in the console, the console value wins.
+`RWS_DOMAIN`, `RWS_SITE_URL`, `RWS_SSH_HOST`, `RWS_DEFAULT_PASSWORD`, `RWS_BRAND` and `RWS_LANG` are only **initial values**; once saved in the console, the console value wins.
 
 ---
 

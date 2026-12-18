@@ -196,9 +196,9 @@ sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 50000:50018/tc
 
 그다음 할 일:
 - 설정 › 기본 리소스(메모리·CPU·디스크), 공지
-- 워크스페이스 이미지 › 추가 이미지 (`docs/workspace-image.md`)
+- 워크스페이스 이미지 › 추가 이미지 (`docs/workspace-image.ko.md`)
 - 학생이 포털에 로그인하면 ‘승인 요청’이 생깁니다 → 인스턴스에서 승인하면 컨테이너가 만들어집니다
-- [security.md](security.md) 의 운영자 체크리스트 확인 (관리자·기본 비밀번호, fail2ban 화이트리스트, HTTPS)
+- [security.ko.md](security.ko.md) 의 운영자 체크리스트 확인 (관리자·기본 비밀번호, fail2ban 화이트리스트, HTTPS)
 
 ---
 
@@ -213,12 +213,13 @@ sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 50000:50018/tc
 | `RWS_DATA_MOUNT` | /srv/rws-data | 2·3장과 함께 바꿈 |
 | `RWS_SUBNET` | 172.30.0.0/24 | 서버의 다른 네트워크와 겹치면 변경. 이미 만든 컨테이너는 ‘초기화’ 필요 |
 | `RWS_NETWORK_MTU` | 1400 | 3장 |
+| `RWS_LANG` | ko | 처음 화면 언어 (`ko`/`en`). 콘솔 설정 › 언어 에서 바꿀 수 있음 |
 | `RWS_TZ` | Asia/Seoul | 시간대: 학생 컨테이너(이미지 다시 빌드), 통계의 하루 경계, Codex 자동 업데이트 시각(`render-deploy.sh --install` 다시 실행) |
 | `RWS_APT_MIRROR` | (공식) | 이미지 빌드용 apt 미러. 한국이면 `http://mirror.kakao.com` |
 | `RWS_IMAGE_UPLOAD_MAX_MB` | 8192 | 콘솔 이미지 업로드 한도 |
 | `RWS_ADMIN_PASSWORD` | (무작위) | 처음 DB 를 만들 때만 사용 |
 
-`RWS_DOMAIN`, `RWS_SITE_URL`, `RWS_SSH_HOST`, `RWS_DEFAULT_PASSWORD`, `RWS_BRAND` 는 **처음 값**일 뿐이고, 콘솔에서 저장하면 콘솔 값이 우선합니다.
+`RWS_DOMAIN`, `RWS_SITE_URL`, `RWS_SSH_HOST`, `RWS_DEFAULT_PASSWORD`, `RWS_BRAND`, `RWS_LANG` 은 **처음 값**일 뿐이고, 콘솔에서 저장하면 콘솔 값이 우선합니다.
 
 ---
 

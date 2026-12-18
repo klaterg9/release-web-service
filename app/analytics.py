@@ -4,6 +4,7 @@ import time
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from . import config, db
+from .i18n import tr, tr_tree
 
 DAY = 86400
 STUDENT = "username LIKE 'user%'"
@@ -147,7 +148,7 @@ def ensure_app_release():
     first = not db.q1("SELECT 1 FROM releases")
     at = (_n("SELECT MIN(ts) FROM events") or db.now()) if first else db.now()
     db.ex("INSERT INTO releases(label, released_at, notes, source, created_at) VALUES(?,?,?,?,?)",
-          (label, at, f"플랫폼 배포 (자동 등록) — {config.APP_RELEASE_NOTES}" if not first else "플랫폼 배포 (자동 등록)",
+          (label, at, tr('플랫폼 배포 (자동 등록) — {0}', config.APP_RELEASE_NOTES) if not first else tr('플랫폼 배포 (자동 등록)'),
            "auto", db.now()))
     db.log_event("system.release", actor="system", version=label)
 
@@ -159,7 +160,7 @@ def build_router(require_admin, client_ip) -> APIRouter:
         try:
             return int(v)
         except (TypeError, ValueError):
-            raise ValueError(f"{name} 값이 올바르지 않습니다.")
+            raise ValueError(tr('{0} 값이 올바르지 않습니다.', name))
 
     # ---- releases ----
     @r.get("/releases")
@@ -173,10 +174,10 @@ def build_router(require_admin, client_ip) -> APIRouter:
     def add_release(req: Request, body: dict = Body(...), s=Depends(require_admin)):
         label = str(body.get("label", "")).strip()[:40]
         if not label:
-            raise ValueError("버전 이름을 입력하세요.")
+            raise ValueError(tr('버전 이름을 입력하세요.'))
         if db.q1("SELECT 1 FROM releases WHERE label=?", (label,)):
-            raise ValueError("이미 등록된 버전입니다.")
-        at = _ts(body.get("released_at"), "배포 시각")
+            raise ValueError(tr('이미 등록된 버전입니다.'))
+        at = _ts(body.get("released_at"), tr('배포 시각'))
         db.ex("INSERT INTO releases(label, released_at, notes, source, created_at) VALUES(?,?,?,'manual',?)",
               (label, at, str(body.get("notes", ""))[:500], db.now()))
         db.log_event("admin.release_add", actor=s["username"], ip=client_ip(req), label=label)
@@ -188,11 +189,11 @@ def build_router(require_admin, client_ip) -> APIRouter:
             raise HTTPException(404)
         label = str(body.get("label", "")).strip()[:40]
         if not label:
-            raise ValueError("버전 이름을 입력하세요.")
+            raise ValueError(tr('버전 이름을 입력하세요.'))
         if db.q1("SELECT 1 FROM releases WHERE label=? AND id != ?", (label, rid)):
-            raise ValueError("이미 등록된 버전입니다.")
+            raise ValueError(tr('이미 등록된 버전입니다.'))
         db.ex("UPDATE releases SET label=?, released_at=?, notes=? WHERE id=?",
-              (label, _ts(body.get("released_at"), "배포 시각"), str(body.get("notes", ""))[:500], rid))
+              (label, _ts(body.get("released_at"), tr('배포 시각')), str(body.get("notes", ""))[:500], rid))
         db.log_event("admin.release_update", actor=s["username"], ip=client_ip(req), label=label)
         return {"ok": True}
 
@@ -213,10 +214,10 @@ def build_router(require_admin, client_ip) -> APIRouter:
     def _period_body(body):
         label = str(body.get("label", "")).strip()[:60]
         if not label:
-            raise ValueError("기간 이름을 입력하세요.")
-        st, en = _ts(body.get("start_ts"), "시작일"), _ts(body.get("end_ts"), "종료일")
+            raise ValueError(tr('기간 이름을 입력하세요.'))
+        st, en = _ts(body.get("start_ts"), tr('시작일')), _ts(body.get("end_ts"), tr('종료일'))
         if en <= st:
-            raise ValueError("종료일은 시작일보다 뒤여야 합니다.")
+            raise ValueError(tr('종료일은 시작일보다 뒤여야 합니다.'))
         return label, st, en, str(body.get("notes", ""))[:500]
 
     @r.post("/periods")
@@ -250,19 +251,19 @@ def build_router(require_admin, client_ip) -> APIRouter:
     def compare(body: dict = Body(...), s=Depends(require_admin)):
         windows = body.get("windows") or []
         if not 1 <= len(windows) <= 6:
-            raise ValueError("비교할 구간을 1~6개 선택하세요.")
+            raise ValueError(tr('비교할 구간을 1~6개 선택하세요.'))
         now = db.now()
         out = []
         for w in windows:
-            st, en = _ts(w.get("start"), "시작"), _ts(w.get("end"), "종료")
+            st, en = _ts(w.get("start"), tr('시작')), _ts(w.get("end"), tr('종료'))
             en = min(en, now)
             if en <= st:
-                raise ValueError(f"‘{w.get('label', '')}’ 구간에 아직 데이터가 없습니다 (시작이 미래이거나 길이가 0).")
+                raise ValueError(tr('‘{0}’ 구간에 아직 데이터가 없습니다 (시작이 미래이거나 길이가 0).', w.get('label', '')))
             kpis = window_kpis(st, en)
             days = (en - st) / DAY
             out.append({"label": str(w.get("label", ""))[:60], "start": st, "end": en, "days": days,
                         "kpis": kpis, "daily": daily_series(st, en)})
-        return {"meta": KPI_META, "windows": out}
+        return {"meta": tr_tree(KPI_META), "windows": out}
 
     @r.get("/timeline")
     def timeline(s=Depends(require_admin)):

@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 
 from . import config
+from .i18n import tr, tr_tree
 
 JAILS = {
     "sshd": {"label": "서버 본체 SSH", "desc": "관리자용 22번 포트. /var/log/auth.log 의 인증 실패를 셉니다."},
@@ -37,7 +38,7 @@ class Fail2banError(ValueError):
 def _client(*args, check=True) -> str:
     r = subprocess.run(["fail2ban-client", *args], capture_output=True, text=True, timeout=30)
     if check and r.returncode != 0:
-        raise Fail2banError(f"fail2ban-client {' '.join(args)} 실패: {(r.stderr or r.stdout).strip()[:300]}")
+        raise Fail2banError(tr('fail2ban-client {0} 실패: {1}', ' '.join(args), (r.stderr or r.stdout).strip()[:300]))
     return r.stdout
 
 
@@ -69,8 +70,7 @@ def _read_toggles() -> dict[str, bool]:
 def _write_toggles(toggles: dict[str, bool]):
     """TOGGLE_FILE = [DEFAULT] ignoreip (whitelist) + per-jail enabled. Read after jail.local."""
     ignore = " ".join(ALWAYS_IGNORE + [e["ip"] for e in get_whitelist()])
-    body = ("# 관리 콘솔(보안 › 접속 차단)에서 바꾸는 값. RWS 가 다시 쓰므로 손으로 고치지 않는다.\n"
-            f"\n[DEFAULT]\nignoreip = {ignore}\n")
+    body = (tr('# 관리 콘솔(보안 › 접속 차단)에서 바꾸는 값. RWS 가 다시 쓰므로 손으로 고치지 않는다.\n\n[DEFAULT]\nignoreip = {0}\n', ignore))
     for j in JAILS:
         body += f"\n[{j}]\nenabled = {'true' if toggles.get(j, False) else 'false'}\n"
     try:
@@ -107,7 +107,7 @@ def _net(value: str) -> str:
     try:
         return str(ipaddress.ip_network(value.strip(), strict=False)).removesuffix("/32").removesuffix("/128")
     except ValueError:
-        raise Fail2banError(f"올바른 IP 주소나 대역(CIDR)이 아닙니다: {value}")
+        raise Fail2banError(tr('올바른 IP 주소나 대역(CIDR)이 아닙니다: {0}', value))
 
 
 def _overlaps(a: str, b: str) -> bool:
@@ -128,7 +128,7 @@ def add_whitelist(ip: str, note: str = "") -> str:
     from . import db
     ip = _net(ip)
     if hit := next((b["ip"] for b in get_blacklist() if _overlaps(b["ip"], ip)), None):
-        raise Fail2banError(f"블랙리스트에 있는 {hit} 와 겹칩니다. 블랙리스트에서 먼저 빼세요.")
+        raise Fail2banError(tr('블랙리스트에 있는 {0} 와 겹칩니다. 블랙리스트에서 먼저 빼세요.', hit))
     with _lock:
         wl = [e for e in get_whitelist() if e["ip"] != ip] + [{"ip": ip, "note": note.strip()[:80]}]
         db.kv_set("fail2ban_whitelist", wl)
@@ -146,7 +146,7 @@ def remove_whitelist(ip: str) -> str:
     with _lock:
         wl = get_whitelist()
         if not any(e["ip"] == ip for e in wl):
-            raise Fail2banError("화이트리스트에 없는 주소입니다.")
+            raise Fail2banError(tr('화이트리스트에 없는 주소입니다.'))
         db.kv_set("fail2ban_whitelist", [e for e in wl if e["ip"] != ip])
         _apply_config()
     return ip
@@ -185,9 +185,9 @@ def add_blacklist(ip: str, note: str = "") -> str:
     from . import db
     ip = _net(ip)
     if ipaddress.ip_network(ip, strict=False).version != 4:
-        raise Fail2banError("블랙리스트는 IPv4 주소만 지원합니다.")
+        raise Fail2banError(tr('블랙리스트는 IPv4 주소만 지원합니다.'))
     if hit := next((w for w in ALWAYS_IGNORE + [e["ip"] for e in get_whitelist()] if _overlaps(w, ip)), None):
-        raise Fail2banError(f"화이트리스트에 있는 {hit} 와 겹칩니다. 화이트리스트에서 먼저 빼세요.")
+        raise Fail2banError(tr('화이트리스트에 있는 {0} 와 겹칩니다. 화이트리스트에서 먼저 빼세요.', hit))
     bl = [e for e in get_blacklist() if e["ip"] != ip] + [{"ip": ip, "note": note.strip()[:80], "added_at": int(__import__("time").time())}]
     db.kv_set("fail2ban_blacklist", bl)
     apply_blacklist()
@@ -199,7 +199,7 @@ def remove_blacklist(ip: str) -> str:
     ip = _net(ip)
     bl = get_blacklist()
     if not any(e["ip"] == ip for e in bl):
-        raise Fail2banError("블랙리스트에 없는 주소입니다.")
+        raise Fail2banError(tr('블랙리스트에 없는 주소입니다.'))
     db.kv_set("fail2ban_blacklist", [e for e in bl if e["ip"] != ip])
     apply_blacklist()
     return ip
@@ -260,7 +260,7 @@ def status() -> dict:
     running = _running_jails() if active else set()
     jails, ignore = [], []
     for name, meta in JAILS.items():
-        j = {"name": name, **meta, "enabled": toggles[name], "running": name in running}
+        j = {"name": name, **tr_tree(meta), "enabled": toggles[name], "running": name in running}
         if j["running"]:
             st = _client("status", name, check=False)
             j.update(failed=_int(r"Currently failed:\s*(\d+)", st), total_failed=_int(r"Total failed:\s*(\d+)", st),
@@ -275,9 +275,9 @@ def status() -> dict:
 
 def set_enabled(jail: str, on: bool):
     if jail not in JAILS:
-        raise Fail2banError("알 수 없는 차단 규칙입니다.")
+        raise Fail2banError(tr('알 수 없는 차단 규칙입니다.'))
     if not installed():
-        raise Fail2banError("fail2ban 이 설치되어 있지 않습니다.")
+        raise Fail2banError(tr('fail2ban 이 설치되어 있지 않습니다.'))
     with _lock:
         toggles = _read_toggles()
         toggles[jail] = bool(on)
@@ -292,12 +292,12 @@ def _valid_ip(ip: str) -> str:
     try:
         return str(ipaddress.ip_address(ip.strip()))
     except ValueError:
-        raise Fail2banError("올바른 IP 주소가 아닙니다.")
+        raise Fail2banError(tr('올바른 IP 주소가 아닙니다.'))
 
 
 def unban(jail: str, ip: str):
     if jail not in JAILS:
-        raise Fail2banError("알 수 없는 차단 규칙입니다.")
+        raise Fail2banError(tr('알 수 없는 차단 규칙입니다.'))
     ip = _valid_ip(ip)
     _client("set", jail, "unbanip", ip)
     return ip

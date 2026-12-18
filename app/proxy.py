@@ -8,6 +8,7 @@ import subprocess
 import threading
 
 from . import config, db
+from .i18n import tr
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?$")
 RESERVED_PORTS = {22}
@@ -24,9 +25,9 @@ def url_for(username: str, slug: str) -> str:
 
 def validate(slug: str, port: int, is_default=False):
     if not is_default and not SLUG_RE.match(slug or ""):
-        raise ValueError("이름은 영문 소문자/숫자/하이픈 1~20자여야 합니다.")
+        raise ValueError(tr('이름은 영문 소문자/숫자/하이픈 1~20자여야 합니다.'))
     if not (1 <= int(port) <= 65535) or int(port) in RESERVED_PORTS:
-        raise ValueError("포트는 1~65535 사이여야 하며 22번은 사용할 수 없습니다.")
+        raise ValueError(tr('포트는 1~65535 사이여야 하며 22번은 사용할 수 없습니다.'))
 
 
 DESC_MAX = 100
@@ -36,7 +37,7 @@ def clean_description(v) -> str:
     """One line, trimmed; shown publicly on the release list."""
     d = " ".join(str(v or "").split())
     if len(d) > DESC_MAX:
-        raise ValueError(f"설명은 {DESC_MAX}자 이하로 입력하세요.")
+        raise ValueError(tr('설명은 {0}자 이하로 입력하세요.', DESC_MAX))
     return d
 
 
@@ -94,9 +95,9 @@ def add(username: str, slug: str, port: int, strip_prefix: bool = True, descript
     validate(slug, port)
     description = clean_description(description)
     if db.q1("SELECT COUNT(*) n FROM proxies WHERE username=? AND is_default=0", (username,))["n"] >= config.MAX_EXTRA_PROXIES:
-        raise ValueError(f"추가 배포 주소는 최대 {config.MAX_EXTRA_PROXIES}개까지 만들 수 있습니다.")
+        raise ValueError(tr('추가 배포 주소는 최대 {0}개까지 만들 수 있습니다.', config.MAX_EXTRA_PROXIES))
     if db.q1("SELECT 1 FROM proxies WHERE username=? AND slug=?", (username, slug)):
-        raise ValueError("이미 사용 중인 이름입니다.")
+        raise ValueError(tr('이미 사용 중인 이름입니다.'))
     db.ex("INSERT INTO proxies(username, slug, port, is_default, created_at, strip_prefix, description) "
           "VALUES(?,?,?,0,?,?,?)",
           (username, slug, int(port), db.now(), 1 if strip_prefix else 0, description))
@@ -107,7 +108,7 @@ def update(username: str, proxy_id: int, port: int | None = None, strip_prefix: 
            description: str | None = None):
     p = db.q1("SELECT * FROM proxies WHERE id=? AND username=?", (proxy_id, username))
     if not p:
-        raise ValueError("존재하지 않는 배포 주소입니다.")
+        raise ValueError(tr('존재하지 않는 배포 주소입니다.'))
     if description is not None:
         db.ex("UPDATE proxies SET description=? WHERE id=?", (clean_description(description), proxy_id))
         if port is None and strip_prefix is None:
@@ -124,9 +125,9 @@ def update(username: str, proxy_id: int, port: int | None = None, strip_prefix: 
 def delete(username: str, proxy_id: int):
     p = db.q1("SELECT * FROM proxies WHERE id=? AND username=?", (proxy_id, username))
     if not p:
-        raise ValueError("존재하지 않는 배포 주소입니다.")
+        raise ValueError(tr('존재하지 않는 배포 주소입니다.'))
     if p["is_default"]:
-        raise ValueError("기본 배포 주소는 삭제할 수 없습니다. 포트만 변경할 수 있습니다.")
+        raise ValueError(tr('기본 배포 주소는 삭제할 수 없습니다. 포트만 변경할 수 있습니다.'))
     db.ex("DELETE FROM proxy_likes WHERE proxy_id=?", (proxy_id,))
     db.ex("DELETE FROM proxies WHERE id=?", (proxy_id,))
     apply()

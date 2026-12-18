@@ -22,6 +22,7 @@ from pathlib import Path
 from docker.errors import APIError, ImageNotFound, NotFound
 
 from . import config, db
+from .i18n import tr, tr_tree
 
 log = logging.getLogger("rws.images")
 
@@ -56,7 +57,11 @@ def seed():
 
 
 def all_rows() -> list[dict]:
-    return db.q("SELECT * FROM images ORDER BY builtin DESC, created_at, key")
+    rows = db.q("SELECT * FROM images ORDER BY builtin DESC, created_at, key")
+    for r in rows:   # built-in labels are stored in Korean; show them in the UI language unless renamed
+        if r["builtin"]:
+            r["label"] = tr_tree(r["label"])
+    return rows
 
 
 def get(key: str):
@@ -83,7 +88,7 @@ def tool(key: str) -> str:
 def ref(key: str) -> str:
     r = get(key) or get("codex") or get("basic")
     if not r:
-        raise ImageError("등록된 워크스페이스 이미지가 없습니다.")
+        raise ImageError(tr('등록된 워크스페이스 이미지가 없습니다.'))
     return r["ref"]
 
 
@@ -98,7 +103,7 @@ def ref_map() -> dict[str, str]:
 def _ensure_unregistered(image_ref: str):
     r = db.q1("SELECT key FROM images WHERE ref=?", (image_ref,))
     if r:
-        raise ImageError(f"이미 '{r['key']}' 로 등록된 이미지입니다: {image_ref}")
+        raise ImageError(tr("이미 '{0}' 로 등록된 이미지입니다: {1}", r['key'], image_ref))
 
 
 def usage(key: str) -> dict:
@@ -124,45 +129,45 @@ def info() -> list[dict]:
 
 def validate_new(key: str, label: str, tool_: str):
     if not KEY_RE.match(key or ""):
-        raise ImageError("키는 영문 소문자로 시작하는 2~24자의 소문자·숫자·하이픈이어야 합니다. 예: web-dev")
+        raise ImageError(tr('키는 영문 소문자로 시작하는 2~24자의 소문자·숫자·하이픈이어야 합니다. 예: web-dev'))
     if exists(key) or key in _key_locks:
-        raise ImageError(f"이미 있는 키입니다: {key}")
+        raise ImageError(tr('이미 있는 키입니다: {0}', key))
     if not (label or "").strip() or len(label) > 40:
-        raise ImageError("표시 이름은 1~40자로 입력하세요.")
+        raise ImageError(tr('표시 이름은 1~40자로 입력하세요.'))
     if tool_ not in TOOLS:
-        raise ImageError("AI 도구는 codex 또는 claude 중 하나입니다.")
+        raise ImageError(tr('AI 도구는 codex 또는 claude 중 하나입니다.'))
 
 
 def update(key: str, label=None, tool_=None):
     r = get(key)
     if not r:
-        raise ImageError("없는 이미지입니다.")
+        raise ImageError(tr('없는 이미지입니다.'))
     if label is not None:
         label = str(label).strip()
         if not label or len(label) > 40:
-            raise ImageError("표시 이름은 1~40자로 입력하세요.")
+            raise ImageError(tr('표시 이름은 1~40자로 입력하세요.'))
         db.ex("UPDATE images SET label=? WHERE key=?", (label, key))
     if tool_ is not None:
         if tool_ not in TOOLS:
-            raise ImageError("AI 도구는 codex 또는 claude 중 하나입니다.")
+            raise ImageError(tr('AI 도구는 codex 또는 claude 중 하나입니다.'))
         db.ex("UPDATE images SET tool=? WHERE key=?", (tool_, key))
 
 
 def remove(key: str, delete_docker_image: bool = True):
     r = get(key)
     if not r:
-        raise ImageError("없는 이미지입니다.")
+        raise ImageError(tr('없는 이미지입니다.'))
     if r["builtin"]:
-        raise ImageError("기본 제공 이미지는 삭제할 수 없습니다.")
+        raise ImageError(tr('기본 제공 이미지는 삭제할 수 없습니다.'))
     u = usage(key)
     if u["is_default"]:
-        raise ImageError("새 계정의 기본 이미지로 설정되어 있습니다. 설정에서 기본 이미지를 바꾼 뒤 삭제하세요.")
+        raise ImageError(tr('새 계정의 기본 이미지로 설정되어 있습니다. 설정에서 기본 이미지를 바꾼 뒤 삭제하세요.'))
     if u["users"]:
-        raise ImageError(f"이 이미지를 쓰는 계정이 있습니다: {', '.join(u['users'])}. 먼저 다른 이미지로 바꾸세요.")
+        raise ImageError(tr('이 이미지를 쓰는 계정이 있습니다: {0}. 먼저 다른 이미지로 바꾸세요.', ', '.join(u['users'])))
     running = [c.name for c in _client().containers.list(all=True, filters={"label": "rws=1"})
                if c.attrs.get("Config", {}).get("Image") == r["ref"]]
     if running:
-        raise ImageError(f"이 이미지로 만들어진 컨테이너가 남아 있습니다: {', '.join(running)}")
+        raise ImageError(tr('이 이미지로 만들어진 컨테이너가 남아 있습니다: {0}', ', '.join(running)))
     db.ex("DELETE FROM images WHERE key=?", (key,))
     # Only remove docker images RWS created itself; a 'tag' image belongs to whoever built it.
     if delete_docker_image and r["ref"].startswith(CUSTOM_REPO + ":"):
@@ -182,11 +187,11 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
     try:
         img = c.images.get(image_ref)
     except (ImageNotFound, NotFound):
-        return False, f"이 서버에 이미지가 없습니다: {image_ref}"
+        return False, tr('이 서버에 이미지가 없습니다: {0}', image_ref)
     host_arch = c.info().get("Architecture", "")
     arch = img.attrs.get("Architecture", "")
     if arch and host_arch and {"x86_64": "amd64", "aarch64": "arm64"}.get(host_arch, host_arch) != arch:
-        return False, f"아키텍처가 맞지 않습니다 (이미지 {arch}, 서버 {host_arch})."
+        return False, tr('아키텍처가 맞지 않습니다 (이미지 {0}, 서버 {1}).', arch, host_arch)
     name = f"rwscheck-{secrets.token_hex(4)}"
     cont = None
     try:
@@ -202,42 +207,42 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
             cont.reload()
             if cont.status != "running":
                 logs = cont.logs(tail=15).decode(errors="replace").strip()
-                return False, f"컨테이너가 바로 종료되었습니다 (상태 {cont.status}). 로그: {logs[-600:] or '(없음)'}"
+                return False, tr('컨테이너가 바로 종료되었습니다 (상태 {0}). 로그: {1}', cont.status, logs[-600:] or tr('(없음)'))
             r = cont.exec_run(["sh", "-c", "pgrep -x sshd >/dev/null"])
             if r.exit_code == 0:
                 break
             if time.time() > deadline:
-                return False, f"{timeout}초 안에 sshd 가 실행되지 않았습니다. 엔트리포인트가 마지막에 sshd -D 를 실행해야 합니다."
+                return False, tr('{0}초 안에 sshd 가 실행되지 않았습니다. 엔트리포인트가 마지막에 sshd -D 를 실행해야 합니다.', timeout)
             time.sleep(1)
         probes = {
-            "계정 생성 (RWS_USER/RWS_UID)": f"id -u {CHECK_USER} | grep -qx {CHECK_UID}",
+            tr('계정 생성 (RWS_USER/RWS_UID)'): f"id -u {CHECK_USER} | grep -qx {CHECK_UID}",
             "bash": "command -v bash",
             "chpasswd": "command -v chpasswd",
             "sudo": "command -v sudo",
-            "tmux (앱 자동 실행)": "command -v tmux",
-            "python3 (AI 환경 설명 갱신)": "command -v python3",
+            tr('tmux (앱 자동 실행)'): "command -v tmux",
+            tr('python3 (AI 환경 설명 갱신)'): "command -v python3",
             "sed·mktemp·cmp": "command -v sed && command -v mktemp && command -v cmp",
             "/etc/ssh/sshd_config": "test -f /etc/ssh/sshd_config",
-            "호스트 키 (/etc/ssh/rws_keys)": "test -f /etc/ssh/rws_keys/ssh_host_ed25519_key"
+            tr('호스트 키 (/etc/ssh/rws_keys)'): "test -f /etc/ssh/rws_keys/ssh_host_ed25519_key"
                                             " || test -f /etc/ssh/gws_keys/ssh_host_ed25519_key",
         }
         missing = [label for label, cmd in probes.items()
                    if cont.exec_run(["sh", "-c", cmd + " >/dev/null 2>&1"]).exit_code != 0]
         if missing:
-            return False, "필수 조건이 빠졌습니다: " + ", ".join(missing)
+            return False, tr('필수 조건이 빠졌습니다: ') + ", ".join(missing)
         # The exact sshd hardening the portal applies on every start (sshd -t, reload via pid file).
         from .docker_mgr import _HARDEN_SCRIPT
         r = cont.exec_run(["sh", "-c", _HARDEN_SCRIPT, "sh", CHECK_USER])
         if r.exit_code != 0:
             out = r.output.decode(errors="replace").strip()[-400:]
-            return False, f"SSH 보안 설정을 적용하지 못했습니다 (sshd -t 또는 /run/sshd.pid): {out or 'exit ' + str(r.exit_code)}"
+            return False, tr('SSH 보안 설정을 적용하지 못했습니다 (sshd -t 또는 /run/sshd.pid): {0}', out or 'exit ' + str(r.exit_code))
         time.sleep(1)
         cont.reload()
         if cont.status != "running" or cont.exec_run(["sh", "-c", "pgrep -x sshd >/dev/null"]).exit_code != 0:
-            return False, "SSH 설정을 다시 읽은 뒤 sshd 가 종료되었습니다."
-        return True, "검사 통과"
+            return False, tr('SSH 설정을 다시 읽은 뒤 sshd 가 종료되었습니다.')
+        return True, tr('검사 통과')
     except APIError as e:
-        return False, f"컨테이너를 시작하지 못했습니다: {e.explanation or e}"
+        return False, tr('컨테이너를 시작하지 못했습니다: {0}', e.explanation or e)
     finally:
         if cont is not None:
             try:
@@ -249,7 +254,7 @@ def check(image_ref: str, timeout: int = 40) -> tuple[bool, str]:
 def recheck(key: str) -> tuple[bool, str]:
     r = get(key)
     if not r:
-        raise ImageError("없는 이미지입니다.")
+        raise ImageError(tr('없는 이미지입니다.'))
     ok, msg = check(r["ref"])
     db.ex("UPDATE images SET checked_at=?, check_ok=?, check_msg=? WHERE key=?", (db.now(), int(ok), msg, key))
     return ok, msg
@@ -262,9 +267,9 @@ def start_job(kind: str, key: str, fn, actor: str, event: str = "admin.image_add
     jid = secrets.token_hex(6)
     with _jobs_lock:
         if key in _key_locks and kind in ("build", "deploy"):
-            raise ImageError("같은 작업이 이미 진행 중입니다.")
+            raise ImageError(tr('같은 작업이 이미 진행 중입니다.'))
         _key_locks.add(key)
-        jobs[jid] = {"id": jid, "kind": kind, "key": key, "status": "running", "message": "시작하는 중",
+        jobs[jid] = {"id": jid, "kind": kind, "key": key, "status": "running", "message": tr('시작하는 중'),
                      "started": db.now(), "finished": None}
         # keep the list short: finished jobs older than a day go
         for old in [j for j, v in jobs.items() if v["finished"] and v["finished"] < db.now() - 86400]:
@@ -276,7 +281,7 @@ def start_job(kind: str, key: str, fn, actor: str, event: str = "admin.image_add
     def run():
         try:
             fn(progress)
-            jobs[jid].update(status="done", message="등록했습니다" if event == "admin.image_add" else "완료했습니다")
+            jobs[jid].update(status="done", message=tr('등록했습니다') if event == "admin.image_add" else tr('완료했습니다'))
             db.log_event(event, actor=actor, key=key, source=kind)
         except Exception as e:
             log.exception("image job %s (%s %s) failed", jid, kind, key)
@@ -292,10 +297,10 @@ def start_job(kind: str, key: str, fn, actor: str, event: str = "admin.image_add
 
 
 def _register(key, label, tool_, image_ref, source, progress):
-    progress("필수 조건 검사 중 (테스트 컨테이너 실행)")
+    progress(tr('필수 조건 검사 중 (테스트 컨테이너 실행)'))
     ok, msg = check(image_ref)
     if not ok:
-        raise ImageError("검사 실패: " + msg)
+        raise ImageError(tr('검사 실패: ') + msg)
     db.ex("INSERT INTO images(key, label, ref, tool, source, builtin, created_at, checked_at, check_ok, check_msg) "
           "VALUES(?, ?, ?, ?, ?, 0, ?, ?, 1, ?)", (key, label.strip(), image_ref, tool_, source, db.now(), db.now(), msg))
 
@@ -304,9 +309,9 @@ def add_from_tag(key, label, tool_, image_ref, actor):
     validate_new(key, label, tool_)
     image_ref = (image_ref or "").strip()
     if not REF_RE.match(image_ref):
-        raise ImageError("Docker 이미지 이름 형식이 올바르지 않습니다. 예: my-workspace:latest")
+        raise ImageError(tr('Docker 이미지 이름 형식이 올바르지 않습니다. 예: my-workspace:latest'))
     if not docker_info(image_ref):
-        raise ImageError(f"이 서버에 없는 이미지입니다: {image_ref} (`sudo docker images` 로 확인)")
+        raise ImageError(tr('이 서버에 없는 이미지입니다: {0} (`sudo docker images` 로 확인)', image_ref))
     _ensure_unregistered(image_ref)
     return start_job("tag", key, lambda p: _register(key, label, tool_, image_ref, "tag", p), actor)
 
@@ -315,10 +320,10 @@ def add_from_pull(key, label, tool_, image_ref, actor):
     validate_new(key, label, tool_)
     image_ref = (image_ref or "").strip()
     if not REF_RE.match(image_ref):
-        raise ImageError("이미지 주소 형식이 올바르지 않습니다. 예: ghcr.io/org/workspace:1.0")
+        raise ImageError(tr('이미지 주소 형식이 올바르지 않습니다. 예: ghcr.io/org/workspace:1.0'))
 
     def work(progress):
-        progress(f"{image_ref} 받는 중 (용량에 따라 몇 분 걸립니다)")
+        progress(tr('{0} 받는 중 (용량에 따라 몇 분 걸립니다)', image_ref))
         last = image_ref.split("/")[-1]
         if "@" in last:                     # pinned by digest: repo@sha256:...
             repo, tag = image_ref, None
@@ -330,7 +335,7 @@ def add_from_pull(key, label, tool_, image_ref, actor):
         try:
             img = _client().images.pull(repo, tag=tag)
         except (APIError, NotFound) as e:
-            raise ImageError(f"pull 실패: {getattr(e, 'explanation', None) or e}")
+            raise ImageError(tr('pull 실패: {0}', getattr(e, 'explanation', None) or e))
         local = f"{CUSTOM_REPO}:{key}"
         img.tag(CUSTOM_REPO, key)
         if not had_before and tag:
@@ -352,12 +357,12 @@ def upload_path() -> Path:
 
 def check_upload_space(size: int):
     if size > config.IMAGE_UPLOAD_MAX_MB * 1024 * 1024:
-        raise ImageError(f"파일이 너무 큽니다 (최대 {config.IMAGE_UPLOAD_MAX_MB}MB, RWS_IMAGE_UPLOAD_MAX_MB).")
+        raise ImageError(tr('파일이 너무 큽니다 (최대 {0}MB, RWS_IMAGE_UPLOAD_MAX_MB).', config.IMAGE_UPLOAD_MAX_MB))
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(UPLOAD_DIR).free
     # the archive, plus roughly its unpacked size again inside Docker's storage on the same volume
     if size and free < size * 3:
-        raise ImageError(f"데이터 볼륨 여유 공간이 부족합니다 (여유 {free // 2**20}MB).")
+        raise ImageError(tr('데이터 볼륨 여유 공간이 부족합니다 (여유 {0}MB).', free // 2**20))
 
 
 def _archive_tags(archive: Path) -> list[str]:
@@ -369,7 +374,7 @@ def _archive_tags(archive: Path) -> list[str]:
             m = tf.extractfile("manifest.json")
             manifest = json.load(m) if m else []
     except (tarfile.TarError, KeyError, ValueError, OSError):
-        raise ImageError("docker save 로 만든 .tar 또는 .tar.gz 파일이 아닙니다 (manifest.json 없음).")
+        raise ImageError(tr('docker save 로 만든 .tar 또는 .tar.gz 파일이 아닙니다 (manifest.json 없음).'))
     return [t for entry in manifest for t in (entry.get("RepoTags") or [])]
 
 
@@ -382,17 +387,16 @@ def add_from_upload(key, label, tool_, archive: Path, actor):
 
     def work(progress):
         try:
-            progress("아카이브 확인 중")
+            progress(tr('아카이브 확인 중'))
             tags = _archive_tags(archive)
             existed = {t for t in tags if docker_info(t)}
-            progress("docker load 로 불러오는 중")
+            progress(tr('docker load 로 불러오는 중'))
             r = subprocess.run(["docker", "load", "-i", str(archive)], capture_output=True, text=True, timeout=1800)
             if r.returncode != 0:
-                raise ImageError("docker load 실패: " + (r.stderr.strip() or r.stdout.strip())[-500:])
+                raise ImageError(tr('docker load 실패: ') + (r.stderr.strip() or r.stdout.strip())[-500:])
             loaded = re.findall(r"^Loaded image(?: ID)?: (\S+)$", r.stdout, re.M)
             if len(loaded) != 1:
-                raise ImageError(f"아카이브에 이미지가 정확히 1개 있어야 합니다 (찾은 개수 {len(loaded)}). "
-                                 "`docker save 이미지:태그 -o file.tar` 로 하나만 저장하세요.")
+                raise ImageError(tr('아카이브에 이미지가 정확히 1개 있어야 합니다 (찾은 개수 {0}). `docker save 이미지:태그 -o file.tar` 로 하나만 저장하세요.', len(loaded)))
             img = _client().images.get(loaded[0])
             local = f"{CUSTOM_REPO}:{key}"
             img.tag(CUSTOM_REPO, key)

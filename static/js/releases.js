@@ -20,7 +20,7 @@ async function load() {
     checkedAt = data.checked_at || 0;
     render();
   } catch {
-    if (!rows.length) $('#list').innerHTML = '<div class="rl-empty"><strong>목록을 불러오지 못했습니다</strong>잠시 후 다시 시도하세요.</div>';
+    if (!rows.length) $('#list').innerHTML = tx('<div class="rl-empty"><strong>목록을 불러오지 못했습니다</strong>잠시 후 다시 시도하세요.</div>');
   } finally {
     btn.disabled = false;
   }
@@ -31,21 +31,21 @@ function render() {
   let shown = rows.filter((r) => !q || [r.username, r.slug, r.description, r.title, r.url].some((v) => (v || '').toLowerCase().includes(q)));
   if (sort === 'likes') shown = shown.slice().sort((a, b) => b.likes - a.likes || a.username.localeCompare(b.username));
   const users = new Set(rows.map((r) => r.username)).size;
-  $('#stats').innerHTML = `<div class="rl-stat"><b>${users}<small>명</small></b><span>배포 중인 학생</span></div><div class="rl-stat"><b>${rows.length}<small>개</small></b><span>실행 중인 사이트</span></div>`;
+  $('#stats').innerHTML = `<div class="rl-stat">${tx('<b>{0}<small>명</small></b><span>배포 중인 학생</span>', users)}</div><div class="rl-stat">${tx('<b>{0}<small>개</small></b><span>실행 중인 사이트</span>', rows.length)}</div>`;
   $$('#sort button').forEach((b) => b.classList.toggle('active', b.dataset.sort === sort));
   $('#list').innerHTML = shown.length ? shown.map((r) => `
     <div class="rl-card">
       <a class="rl-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">
-        <div class="rl-card-top"><span class="rl-user">${esc(r.username)}</span>${r.is_default ? '' : `<span class="rl-slug">${esc(r.slug)}</span>`}<span class="rl-live">실행 중</span></div>
-        <div class="rl-title${r.title ? '' : ' none'}" title="${esc(r.title)}">${r.title ? esc(r.title) : '제목 없음'}</div>
-        <div class="rl-desc${r.description ? '' : ' none'}" title="${esc(r.description)}">${r.description ? esc(r.description) : '설명이 없습니다'}</div>
+        <div class="rl-card-top">${tx('<span class="rl-user">{0}</span>{1}<span class="rl-live">실행 중</span>', esc(r.username), r.is_default ? '' : `<span class="rl-slug">${esc(r.slug)}</span>`)}</div>
+        <div class="rl-title${r.title ? '' : ' none'}" title="${esc(r.title)}">${r.title ? esc(r.title) : tx('제목 없음')}</div>
+        <div class="rl-desc${r.description ? '' : ' none'}" title="${esc(r.description)}">${r.description ? esc(r.description) : tx('설명이 없습니다')}</div>
         <div class="rl-url" title="${esc(r.url)}">${esc(r.url)}</div>
       </a>
-      <div class="rl-actions">${RWSQR.button(r.url, r.title || `${r.username}${r.is_default ? '' : ` · ${r.slug}`}`, r.title ? `${r.username}${r.is_default ? '' : ` · ${r.slug}`}` : (r.description || ''), 'qr-open rl-qr')}<button type="button" class="rl-like${r.liked ? ' on' : ''}" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${esc(r.username)} 사이트 좋아요" title="${r.liked ? '좋아요 취소' : '좋아요'}">${HEART}<span>${r.likes}</span></button></div>
+      <div class="rl-actions">${RWSQR.button(r.url, r.title || `${r.username}${r.is_default ? '' : ` · ${r.slug}`}`, r.title ? `${r.username}${r.is_default ? '' : ` · ${r.slug}`}` : (r.description || ''), 'qr-open rl-qr')}<button type="button" class="rl-like${r.liked ? ' on' : ''}" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${tx('{0} 사이트 좋아요', esc(r.username))}" title="${r.liked ? tx('좋아요 취소') : tx('좋아요')}">${HEART}<span>${r.likes}</span></button></div>
     </div>`).join('')
-    : `<div class="rl-empty"><strong>${rows.length ? '검색 결과가 없습니다' : '지금 실행 중인 사이트가 없습니다'}</strong>${rows.length ? '다른 검색어를 입력해 보세요.' : '학생이 앱을 실행하면 이곳에 자동으로 나타납니다.'}</div>`;
-  const t = checkedAt ? new Date(checkedAt * 1000).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false }) : '—';
-  $('#foot').textContent = `${t} 기준 · 30초마다 자동으로 갱신됩니다. 좋아요는 브라우저마다 사이트당 한 번 누를 수 있습니다.`;
+    : `<div class="rl-empty"><strong>${rows.length ? tx('검색 결과가 없습니다') : tx('지금 실행 중인 사이트가 없습니다')}</strong>${rows.length ? tx('다른 검색어를 입력해 보세요.') : tx('학생이 앱을 실행하면 이곳에 자동으로 나타납니다.')}</div>`;
+  const t = checkedAt ? new Date(checkedAt * 1000).toLocaleTimeString(LOCALE, { timeZone: SERVER_TZ, hour12: false }) : '—';
+  $('#foot').textContent = tx('{0} 기준 · 30초마다 자동으로 갱신됩니다. 좋아요는 브라우저마다 사이트당 한 번 누를 수 있습니다.', t);
 }
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -84,6 +84,6 @@ $('#sort').addEventListener('click', (e) => {
 });
 $('#q').addEventListener('input', render);
 $('#refresh').addEventListener('click', load);
-$('#pageQr').addEventListener('click', () => RWSQR.show({ url: location.origin + '/releases', title: document.title.replace(/^실습 배포 목록 · /, '') + ' 실습 배포 목록', sub: '지금 배포 중인 학생 사이트 모음' }));
+$('#pageQr').addEventListener('click', () => RWSQR.show({ url: location.origin + '/releases', title: document.title.replace(/^.* · /, '') + tx(' 실습 배포 목록'), sub: tx('지금 배포 중인 학생 사이트 모음') }));
 load();
 setInterval(() => { if (!document.hidden) load(); }, 30000);

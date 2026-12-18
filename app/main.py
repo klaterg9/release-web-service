@@ -20,6 +20,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import agentdoc, analytics, auth, brand, collector, config, db, docker_mgr, fail2ban, images, portcheck, proxy, setup
+from . import i18n
+from .i18n import tr
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("rws")
@@ -117,21 +119,21 @@ def session_of(req: Request):
 def api_session(req: Request):
     s = session_of(req)
     if not s:
-        raise HTTPException(401, "로그인이 필요합니다.")
+        raise HTTPException(401, tr('로그인이 필요합니다.'))
     # Student deployments share this origin, so every API call must carry the
     # per-session token that is only ever delivered inside top-level page loads.
     if req.headers.get("x-csrf-token") != s["csrf"]:
-        raise HTTPException(403, "잘못된 요청입니다. 페이지를 새로고침하세요.")
+        raise HTTPException(403, tr('잘못된 요청입니다. 페이지를 새로고침하세요.'))
     return s
 
 
 def require_user(s=Depends(api_session)):
     if s["role"] != "user":
-        raise HTTPException(403, "학생 계정 전용 기능입니다.")
+        raise HTTPException(403, tr('학생 계정 전용 기능입니다.'))
     if s["disabled"]:
-        raise HTTPException(403, DISABLED_MSG)
+        raise HTTPException(403, tr(DISABLED_MSG))
     if s["must_change"]:
-        raise HTTPException(403, "로그인 비밀번호를 먼저 변경해야 합니다.")
+        raise HTTPException(403, tr('로그인 비밀번호를 먼저 변경해야 합니다.'))
     return s
 
 
@@ -153,15 +155,15 @@ def fair_mem_mb() -> int:
 
 def require_admin(s=Depends(api_session)):
     if s["role"] != "admin":
-        raise HTTPException(403, "관리자 권한이 필요합니다.")
+        raise HTTPException(403, tr('관리자 권한이 필요합니다.'))
     if s["must_change"]:
-        raise HTTPException(403, "비밀번호를 먼저 변경해야 합니다.")
+        raise HTTPException(403, tr('비밀번호를 먼저 변경해야 합니다.'))
     return s
 
 
 def require_approved(s=Depends(require_user)):
     if not s["approved"]:
-        raise HTTPException(403, "관리자 승인 후 사용할 수 있습니다.")
+        raise HTTPException(403, tr('관리자 승인 후 사용할 수 있습니다.'))
     return s
 
 
@@ -181,7 +183,8 @@ def render_page(req: Request, name: str, s=None) -> Response:
     mode, dest = req.headers.get("sec-fetch-mode"), req.headers.get("sec-fetch-dest")
     if (mode and mode != "navigate") or (dest and dest != "document"):
         return Response("Forbidden", status_code=403)
-    html = (config.STATIC_DIR / name).read_text()
+    html = i18n.apply_page((config.STATIC_DIR / name).read_text())
+    html = html.replace("{{USER_RANGE}}", f"{config.USERNAMES[0]} ~ {config.USERNAMES[-1]}")
     html = brand.apply(html.replace("{{CSRF}}", s["csrf"] if s else ""))
     if s and s["role"] == "admin":
         html = html.replace("{{DEFAULT_PW}}", auth.default_password())
@@ -250,9 +253,18 @@ def brand_logo():
     })
 
 
+@app.get("/i18n/{code}.js")
+def i18n_bundle(code: str):
+    """Translation dictionary for the browser (public: login and error pages use it too)."""
+    if code not in i18n.LANGS or code == "ko":
+        raise HTTPException(404)
+    return Response(i18n.js_bundle(code), media_type="text/javascript; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.get("/_rws/unavailable")
 def unavailable_page(req: Request):
-    html = brand.apply((config.STATIC_DIR / "unavailable.html").read_text())
+    html = brand.apply(i18n.apply_page((config.STATIC_DIR / "unavailable.html").read_text()))
     return HTMLResponse(html, status_code=502, headers={"Cache-Control": "no-store"})
 
 
@@ -266,7 +278,7 @@ def api_login(req: Request, body: dict = Body(...)):
     u = db.q1("SELECT * FROM users WHERE username=?", (username,))
     t = db.now()
     if u and u["locked_until"] and u["locked_until"] > t:
-        raise HTTPException(429, f"로그인 시도가 너무 많습니다. {u['locked_until'] - t}초 후 다시 시도하세요.")
+        raise HTTPException(429, tr('로그인 시도가 너무 많습니다. {0}초 후 다시 시도하세요.', u['locked_until'] - t))
     if not u or not auth.verify_password(password, u["password_hash"]):
         if u:
             fc = u["failed_count"] + 1
@@ -274,10 +286,10 @@ def api_login(req: Request, body: dict = Body(...)):
             db.ex("UPDATE users SET failed_count=?, locked_until=? WHERE username=?",
                   (0 if locked else fc, locked, username))
         db.log_event("auth.login_failed", username=username[:32], ip=ip)
-        raise HTTPException(401, "아이디 또는 비밀번호가 올바르지 않습니다.")
+        raise HTTPException(401, tr('아이디 또는 비밀번호가 올바르지 않습니다.'))
     if u["role"] == "user" and u["disabled"]:
         db.log_event("auth.login_disabled", username=username, ip=ip)
-        raise HTTPException(403, DISABLED_MSG)
+        raise HTTPException(403, tr(DISABLED_MSG))
     db.ex("UPDATE users SET failed_count=0, locked_until=NULL, last_login_at=? WHERE username=?", (t, username))
     # Students still on the shared default password must pick their own before using the portal.
     if u["role"] == "user" and not u["must_change"] and password == auth.default_password():
@@ -313,13 +325,13 @@ def api_me(s=Depends(api_session)):
 
 def _check_new_password(new: str, username: str):
     if len(new) < 8 or len(new) > 64:
-        raise ValueError("비밀번호는 8~64자여야 합니다.")
+        raise ValueError(tr('비밀번호는 8~64자여야 합니다.'))
     if any(c in new for c in ":\n\r"):
-        raise ValueError("비밀번호에 콜론(:)이나 줄바꿈은 사용할 수 없습니다.")
+        raise ValueError(tr('비밀번호에 콜론(:)이나 줄바꿈은 사용할 수 없습니다.'))
     if new == username:
-        raise ValueError("아이디와 같은 비밀번호는 사용할 수 없습니다.")
+        raise ValueError(tr('아이디와 같은 비밀번호는 사용할 수 없습니다.'))
     if new == auth.default_password():
-        raise ValueError("기본 비밀번호는 사용할 수 없습니다. 다른 비밀번호를 정하세요.")
+        raise ValueError(tr('기본 비밀번호는 사용할 수 없습니다. 다른 비밀번호를 정하세요.'))
 
 
 @app.post("/api/me/password")
@@ -327,9 +339,9 @@ def api_change_password(req: Request, body: dict = Body(...), s=Depends(api_sess
     cur, new = str(body.get("current", "")), str(body.get("new", ""))
     u = db.q1("SELECT * FROM users WHERE username=?", (s["username"],))
     if not auth.verify_password(cur, u["password_hash"]):
-        raise ValueError("현재 비밀번호가 올바르지 않습니다.")
+        raise ValueError(tr('현재 비밀번호가 올바르지 않습니다.'))
     if cur == new:
-        raise ValueError("새 비밀번호가 현재 비밀번호와 같습니다.")
+        raise ValueError(tr('새 비밀번호가 현재 비밀번호와 같습니다.'))
     _check_new_password(new, u["username"])
     # Portal login password only; the SSH password is managed separately.
     db.ex("UPDATE users SET password_hash=?, password_plain=NULL, must_change=0 WHERE username=?",
@@ -481,7 +493,7 @@ def api_public_qr(req: Request, u: str = ""):
     p = urllib.parse.urlparse(u)
     hosts = {config.SITE_DOMAIN, urllib.parse.urlparse(db.get_settings()["site_url"]).hostname, req.url.hostname}
     if len(u) > 500 or p.scheme not in ("http", "https") or p.hostname not in hosts:
-        raise HTTPException(400, "이 사이트의 주소만 QR 코드로 만들 수 있습니다.")
+        raise HTTPException(400, tr('이 사이트의 주소만 QR 코드로 만들 수 있습니다.'))
     return Response(_qr_svg(u), media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -545,14 +557,14 @@ def api_public_like(pid: int, req: Request, body: dict = Body(...)):
     with _like_lock:
         hits = [h for h in _like_hits.get(ip, []) if t - h < LIKE_LIMIT[1]]
         if len(hits) >= LIKE_LIMIT[0]:
-            raise HTTPException(429, "잠시 후 다시 시도하세요.")
+            raise HTTPException(429, tr('잠시 후 다시 시도하세요.'))
         hits.append(t)
         _like_hits[ip] = hits
     # Only sites that are on the list (approved account) can be liked.
     p = db.q1("SELECT p.id FROM proxies p JOIN users u ON u.username = p.username "
               "WHERE p.id=? AND u.approved=1 AND u.role='user'", (pid,))
     if not p:
-        raise HTTPException(404, "존재하지 않는 사이트입니다.")
+        raise HTTPException(404, tr('존재하지 않는 사이트입니다.'))
     voter, new = _voter(req)
     if body.get("liked", True):
         db.ex("INSERT OR IGNORE INTO proxy_likes(proxy_id, voter, created_at) VALUES(?,?,?)", (pid, voter, db.now()))
@@ -570,10 +582,10 @@ def api_me_request(req: Request, s=Depends(require_user)):
     """Send (or re-send) an access request without logging in again."""
     u = db.q1("SELECT approved, requested_at FROM users WHERE username=?", (s["username"],))
     if u["approved"]:
-        raise HTTPException(400, "이미 승인된 계정입니다.")
+        raise HTTPException(400, tr('이미 승인된 계정입니다.'))
     t = db.now()
     if u["requested_at"] and t - u["requested_at"] < REQUEST_COOLDOWN:
-        raise HTTPException(429, f"{REQUEST_COOLDOWN - (t - u['requested_at'])}초 후 다시 요청할 수 있습니다.")
+        raise HTTPException(429, tr('{0}초 후 다시 요청할 수 있습니다.', REQUEST_COOLDOWN - (t - u['requested_at'])))
     db.ex("UPDATE users SET requested_at=? WHERE username=?", (t, s["username"]))
     db.log_event("auth.access_request", username=s["username"], actor=s["username"], ip=client_ip(req), manual=True)
     return {"ok": True, "requested_at": t}
@@ -626,7 +638,7 @@ def api_me_proxy_delete(pid: int, req: Request, s=Depends(require_approved)):
 def _user_or_404(username: str):
     u = db.q1("SELECT * FROM users WHERE username=? AND role='user'", (username,))
     if not u:
-        raise HTTPException(404, "존재하지 않는 계정입니다.")
+        raise HTTPException(404, tr('존재하지 않는 계정입니다.'))
     return u
 
 
@@ -634,13 +646,13 @@ def do_action(username: str, action: str, actor: str, ip: str):
     """Run one admin action against an instance. Raises on failure."""
     with _busy_lock:
         if busy.get(username):
-            raise ValueError(f"{username}: 다른 작업({busy[username]})이 진행 중입니다.")
+            raise ValueError(tr('{0}: 다른 작업({1})이 진행 중입니다.', username, busy[username]))
         busy[username] = action
     try:
         u = _user_or_404(username)
         if action == "approve":
             if u["disabled"]:
-                raise ValueError("비활성화된 계정입니다. 먼저 활성화하세요.")
+                raise ValueError(tr('비활성화된 계정입니다. 먼저 활성화하세요.'))
             # The pending request is handled; a later login opens a new one.
             db.ex("UPDATE users SET approved=1, approved_at=?, requested_at=NULL WHERE username=?", (db.now(), username))
             docker_mgr.start(username)
@@ -660,7 +672,7 @@ def do_action(username: str, action: str, actor: str, ip: str):
             db.ex("UPDATE users SET disabled=0, requested_at=NULL WHERE username=?", (username,))
         elif action in ("start", "restart"):
             if not u["approved"]:
-                raise ValueError("승인되지 않은 계정은 시작할 수 없습니다.")
+                raise ValueError(tr('승인되지 않은 계정은 시작할 수 없습니다.'))
             (docker_mgr.start if action == "start" else docker_mgr.restart)(username)
         elif action == "stop":
             docker_mgr.stop(username)
@@ -689,7 +701,7 @@ def do_action(username: str, action: str, actor: str, ip: str):
         elif action == "kick":
             auth.delete_user_sessions(username)
         else:
-            raise ValueError("알 수 없는 작업입니다.")
+            raise ValueError(tr('알 수 없는 작업입니다.'))
         db.log_event(f"admin.{action}", username=username, actor=actor, ip=ip)
         if action in ("approve", "start", "restart", "reset"):
             agentdoc.sync_async(username)
@@ -776,7 +788,7 @@ def api_admin_bulk(req: Request, body: dict = Body(...), s=Depends(require_admin
     names = [n for n in body.get("usernames", []) if n in config.USERNAMES]
     if action not in ("approve", "revoke", "disable", "enable", "start", "stop", "restart", "reset",
                       "reset_password", "ssh_password", "kick"):
-        raise ValueError("알 수 없는 작업입니다.")
+        raise ValueError(tr('알 수 없는 작업입니다.'))
     ip = client_ip(req)
 
     def run(n):
@@ -797,17 +809,17 @@ def api_admin_update_user(username: str, req: Request, body: dict = Body(...), s
     if "ssh_port" in body:
         port = int(body["ssh_port"])
         if not (1024 <= port <= 65535) or port in (config.LISTEN_PORT,):
-            raise ValueError("SSH 포트는 1024~65535 범위여야 합니다.")
+            raise ValueError(tr('SSH 포트는 1024~65535 범위여야 합니다.'))
         if db.q1("SELECT 1 FROM users WHERE ssh_port=? AND username != ?", (port, username)):
-            raise ValueError(f"{port}번 포트는 이미 다른 계정에 할당되어 있습니다.")
+            raise ValueError(tr('{0}번 포트는 이미 다른 계정에 할당되어 있습니다.', port))
         changes["ssh_port"] = port
     if "ssh_public_port" in body:
         pub = int(body["ssh_public_port"] or 0) or None
         if pub is not None:
             if not (1 <= pub <= 65535):
-                raise ValueError("외부 SSH 포트는 1~65535 범위여야 합니다.")
+                raise ValueError(tr('외부 SSH 포트는 1~65535 범위여야 합니다.'))
             if db.q1("SELECT 1 FROM users WHERE ssh_public_port=? AND username != ?", (pub, username)):
-                raise ValueError(f"외부 포트 {pub}번은 이미 다른 계정에 지정되어 있습니다.")
+                raise ValueError(tr('외부 포트 {0}번은 이미 다른 계정에 지정되어 있습니다.', pub))
         changes["ssh_public_port"] = pub
     if "home_quota_mb" in body:
         changes["home_quota_mb"] = max(128, min(int(body["home_quota_mb"]), 20480))
@@ -821,7 +833,7 @@ def api_admin_update_user(username: str, req: Request, body: dict = Body(...), s
         changes["note"] = str(body["note"])[:200]
     if "image" in body:
         if not images.exists(body["image"]):
-            raise ValueError("알 수 없는 이미지입니다.")
+            raise ValueError(tr('알 수 없는 이미지입니다.'))
         changes["image"] = body["image"]
     changes = {k: v for k, v in changes.items() if u[k] != v}
     if not changes:
@@ -844,7 +856,7 @@ def api_admin_update_user(username: str, req: Request, body: dict = Body(...), s
     agentdoc.sync_async(username)
     over = allocated_mem_mb() - config.mem_capacity_mb()
     return {"ok": True, "recreated": recreated,
-            "warning": f"전체 메모리 할당이 수용량보다 {over}MB 많습니다 (동시에 모두 쓰면 호스트 메모리 부족)." if over > 0 else None}
+            "warning": tr('전체 메모리 할당이 수용량보다 {0}MB 많습니다 (동시에 모두 쓰면 호스트 메모리 부족).', over) if over > 0 else None}
 
 
 @app.post("/api/admin/memory/distribute")
@@ -856,7 +868,7 @@ def api_admin_distribute_memory(req: Request, body: dict = Body(default={}), s=D
               db.q("SELECT username, mem_mb FROM users WHERE role='user' AND disabled=0")}
     names = sorted(n for n in (body.get("usernames") or active) if n in active)
     if not names:
-        raise ValueError("메모리를 나눌 활성 계정이 없습니다.")
+        raise ValueError(tr('메모리를 나눌 활성 계정이 없습니다.'))
     if body.get("mem_mb"):
         mem = int(body["mem_mb"])
     else:
@@ -880,7 +892,7 @@ def api_admin_distribute_memory(req: Request, body: dict = Body(default={}), s=D
         agentdoc.sync_async(*done)
     over = allocated_mem_mb() - config.mem_capacity_mb()
     return {"ok": True, "mem_mb": mem, "updated": done, "failed": failed,
-            "warning": f"전체 메모리 할당이 수용량보다 {over}MB 많습니다." if over > 0 else None}
+            "warning": tr('전체 메모리 할당이 수용량보다 {0}MB 많습니다.', over) if over > 0 else None}
 
 
 @app.post("/api/admin/ports/assign")
@@ -889,7 +901,7 @@ def api_admin_assign_ports(req: Request, body: dict = Body(...), s=Depends(requi
     running containers pick them up when recreated)."""
     start = int(body.get("start", 0))
     if not (1024 <= start <= 65535 - config.USER_COUNT):
-        raise ValueError("시작 포트가 올바르지 않습니다.")
+        raise ValueError(tr('시작 포트가 올바르지 않습니다.'))
     db.ex("UPDATE users SET ssh_port = -ssh_port WHERE role='user'")
     for i, n in enumerate(config.USERNAMES):
         db.ex("UPDATE users SET ssh_port=? WHERE username=?", (start + i, n))
@@ -903,18 +915,18 @@ def api_admin_public_ports(req: Request, body: dict = Body(...), s=Depends(requi
     """Set gateway (external) SSH ports in bulk: {"mapping": {"user01": 38821, ...}}."""
     mapping = {u: (int(p) if p else None) for u, p in (body.get("mapping") or {}).items() if u in config.USERNAMES}
     if not mapping:
-        raise ValueError("입력된 매핑이 없습니다. 예: user01 38821")
+        raise ValueError(tr('입력된 매핑이 없습니다. 예: user01 38821'))
     ports = [p for p in mapping.values() if p is not None]
     if any(not (1 <= p <= 65535) for p in ports):
-        raise ValueError("포트는 1~65535 범위여야 합니다.")
+        raise ValueError(tr('포트는 1~65535 범위여야 합니다.'))
     if len(set(ports)) != len(ports):
-        raise ValueError("같은 외부 포트가 여러 계정에 지정되어 있습니다.")
+        raise ValueError(tr('같은 외부 포트가 여러 계정에 지정되어 있습니다.'))
     for u, p in mapping.items():
         if p is None:
             continue
         other = db.q1("SELECT username FROM users WHERE ssh_public_port=? AND username != ?", (p, u))
         if other and other["username"] not in mapping:
-            raise ValueError(f"외부 포트 {p}번은 이미 {other['username']}에 지정되어 있습니다.")
+            raise ValueError(tr('외부 포트 {0}번은 이미 {1}에 지정되어 있습니다.', p, other['username']))
     db.ex("UPDATE users SET ssh_public_port=NULL WHERE username IN (%s)" % ",".join("?" * len(mapping)), tuple(mapping))
     for u, p in mapping.items():
         db.ex("UPDATE users SET ssh_public_port=? WHERE username=?", (p, u))
@@ -938,7 +950,7 @@ def api_admin_ports(s=Depends(require_admin)):
 def api_admin_ports_check(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     names = [n for n in body.get("usernames", []) if n in config.USERNAMES]
     if not names:
-        raise ValueError("점검할 계정을 선택하세요.")
+        raise ValueError(tr('점검할 계정을 선택하세요.'))
     overrides = {u: int(p) for u, p in (body.get("overrides") or {}).items() if u in config.USERNAMES and p}
     results = portcheck.check(names, overrides)
     summary = {}
@@ -1186,30 +1198,34 @@ def api_get_settings(s=Depends(require_admin)):
     return {**db.get_settings(), "fair_mem_mb": fair_mem_mb(), "mem_capacity_mb": config.mem_capacity_mb(),
             "detected_host_mem_mb": config.detected_host_mem_mb(),
             "images": images.labels(), "brand_name": brand.name(), "logo_url": brand.logo_url(),
-            "brand_default": config.BRAND, "logo_max_kb": brand.LOGO_MAX_BYTES // 1024}
+            "brand_default": config.BRAND, "logo_max_kb": brand.LOGO_MAX_BYTES // 1024,
+            "langs": i18n.LANGS, "lang": i18n.lang()}
 
 
 @app.put("/api/admin/settings")
 def api_put_settings(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     allowed = {"ssh_host": str, "site_url": str, "notice": str, "default_home_quota_mb": int,
                "default_rootfs_mb": int, "default_mem_mb": int, "default_cpus": float, "default_proxy_port": int,
-               "default_image": str, "brand_name": str, "host_mem_mb": int, "host_reserve_mb": int, "mem_burst_mb": int}
+               "default_image": str, "brand_name": str, "host_mem_mb": int, "host_reserve_mb": int, "mem_burst_mb": int,
+               "lang": str}
     vals = {}
     for k, typ in allowed.items():
         if k in body:
             vals[k] = typ(body[k]) if typ is not str else str(body[k]).strip()[:2000]
     if "default_image" in vals and not images.exists(vals["default_image"]):
-        raise ValueError("알 수 없는 이미지입니다.")
+        raise ValueError(tr('알 수 없는 이미지입니다.'))
+    if "lang" in vals and vals["lang"] not in i18n.LANGS:
+        raise ValueError(tr('지원하지 않는 언어입니다.'))
     if "brand_name" in vals and not (1 <= len(vals["brand_name"]) <= 20):
-        raise ValueError("사이트 이름은 1~20자로 입력하세요.")
+        raise ValueError(tr('사이트 이름은 1~20자로 입력하세요.'))
     if "site_url" in vals and not vals["site_url"].startswith(("http://", "https://")):
-        raise ValueError("사이트 주소는 http:// 또는 https:// 로 시작해야 합니다.")
+        raise ValueError(tr('사이트 주소는 http:// 또는 https:// 로 시작해야 합니다.'))
     if "host_mem_mb" in vals and not (vals["host_mem_mb"] == 0 or 1024 <= vals["host_mem_mb"] <= 4 * 1024 * 1024):
-        raise ValueError("호스트 메모리는 0(자동) 또는 1024MB 이상으로 입력하세요.")
+        raise ValueError(tr('호스트 메모리는 0(자동) 또는 1024MB 이상으로 입력하세요.'))
     if "host_reserve_mb" in vals and not (0 <= vals["host_reserve_mb"] <= 1024 * 1024):
-        raise ValueError("호스트 예약 메모리 값이 올바르지 않습니다.")
+        raise ValueError(tr('호스트 예약 메모리 값이 올바르지 않습니다.'))
     if "mem_burst_mb" in vals and not (0 <= vals["mem_burst_mb"] <= 8192):
-        raise ValueError("순간 허용량은 0~8192MB 사이로 입력하세요.")
+        raise ValueError(tr('순간 허용량은 0~8192MB 사이로 입력하세요.'))
     burst_changed = "mem_burst_mb" in vals and vals["mem_burst_mb"] != db.get_settings().get("mem_burst_mb")
     db.set_settings(vals)
     config.apply_mem_settings(db.get_settings())
@@ -1227,7 +1243,7 @@ async def api_logo_upload(req: Request, s=Depends(require_admin)):
     async for chunk in req.stream():
         data += chunk
         if len(data) > brand.LOGO_MAX_BYTES:
-            raise ValueError(f"로고 파일은 {brand.LOGO_MAX_BYTES // 1024}KB 이하여야 합니다.")
+            raise ValueError(tr('로고 파일은 {0}KB 이하여야 합니다.', brand.LOGO_MAX_BYTES // 1024))
     brand.save_logo(data, req.headers.get("content-type", ""))
     db.log_event("admin.logo_upload", actor=s["username"], ip=client_ip(req), bytes=len(data))
     return {"ok": True, "logo_url": brand.logo_url()}
@@ -1316,9 +1332,9 @@ def api_setup_fix(req: Request, body: dict = Body(...), s=Depends(require_admin)
 def api_default_password(req: Request, body: dict = Body(...), s=Depends(require_admin)):
     pw = str(body.get("password", ""))
     if len(pw) < 6 or len(pw) > 64 or any(c in pw for c in ":\n\r"):
-        raise ValueError("기본 비밀번호는 6~64자, 콜론(:)·줄바꿈 없이 입력하세요.")
+        raise ValueError(tr('기본 비밀번호는 6~64자, 콜론(:)·줄바꿈 없이 입력하세요.'))
     if pw in config.INSECURE_DEFAULT_PASSWORDS:
-        raise ValueError("너무 흔한 비밀번호입니다. 다른 값을 정하세요.")
+        raise ValueError(tr('너무 흔한 비밀번호입니다. 다른 값을 정하세요.'))
     moved = auth.set_default_password(pw)
     setup._fail_cache["t"] = 0
     db.log_event("admin.default_password", actor=s["username"], ip=client_ip(req), moved=moved)
@@ -1363,7 +1379,7 @@ def api_image_add(req: Request, body: dict = Body(...), s=Depends(require_admin)
     elif src == "pull":
         job = images.add_from_pull(key, label, tool, ref, s["username"])
     else:
-        raise ValueError("source 는 tag 또는 pull 이어야 합니다. 파일은 업로드 기능을 쓰세요.")
+        raise ValueError(tr('source 는 tag 또는 pull 이어야 합니다. 파일은 업로드 기능을 쓰세요.'))
     return {"ok": True, "job": job}
 
 
@@ -1381,10 +1397,10 @@ async def api_image_upload(req: Request, key: str, label: str, tool: str = "clau
             async for chunk in req.stream():
                 got += len(chunk)
                 if got > limit:
-                    raise ValueError(f"파일이 너무 큽니다 (최대 {config.IMAGE_UPLOAD_MAX_MB}MB).")
+                    raise ValueError(tr('파일이 너무 큽니다 (최대 {0}MB).', config.IMAGE_UPLOAD_MAX_MB))
                 f.write(chunk)
         if got < 1024:
-            raise ValueError("빈 파일이거나 docker save 아카이브가 아닙니다.")
+            raise ValueError(tr('빈 파일이거나 docker save 아카이브가 아닙니다.'))
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -1421,5 +1437,5 @@ app.include_router(analytics.build_router(require_admin, client_ip))
 
 @app.get("/{rest:path}")
 def not_found(rest: str):
-    html = brand.apply((config.STATIC_DIR / "notfound.html").read_text())
+    html = brand.apply(i18n.apply_page((config.STATIC_DIR / "notfound.html").read_text()))
     return HTMLResponse(html, status_code=404)
