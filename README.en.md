@@ -5,13 +5,13 @@ Linux server as a Docker container, and a web portal (`https://<RWS_DOMAIN>`) ha
 Students build apps with AI coding tools (Codex CLI, Claude Code) on their server and publish them at a path on the same site.
 
 > The portal and admin console UI are in Korean. This document gives English names with the Korean labels in parentheses
-> so you can find them on screen. 한국어: [README.md](README.md)
+> so you can find them on screen. 한국어: [README.ko.md](README.ko.md). Set the UI to English in Admin console › Settings › Language.
 
 - The default site name is **RWS**. Change it with `RWS_BRAND` in `.env` or in Admin console › Settings › Site name · Logo (설정 › 사이트 이름 · 로고), where a logo can be uploaded too.
 - Internal names all use the `rws` prefix: environment variables (`RWS_*`), the service (`rws.service`), images (`rws-workspace:*`), the data path (`/srv/rws-data`).
 - Everything that differs between installations (domain, SSH host, number of accounts, time zone, network, memory) lives in `.env` or the console settings; the code contains no school- or server-specific addresses.
 - Architecture and key technologies: **[docs/architecture.en.md](docs/architecture.en.md)**
-- Security design, operator checklist and known limitations: **[SECURITY.md](SECURITY.md)**
+- Security design, operator checklist and known limitations: **[docs/security.en.md](docs/security.en.md)**
 - Installation and operation: **[docs/install.en.md](docs/install.en.md)**
 
 ## Recent changes
@@ -25,7 +25,9 @@ Students build apps with AI coding tools (Codex CLI, Claude Code) on their serve
 | AI tools | Codex and Claude start from the home folder; `AGENTS.md`/`CLAUDE.md` tell them to create projects in `~/myapp` |
 | QR codes | Large QR codes for every deployment and for the release list, in the admin console and on the release site (`/api/public/qr.svg`, this site's addresses only) |
 | Portability | One time zone setting, `RWS_TZ` (daily statistics, comparison page, Codex update time). Site-specific addresses removed from the repository |
-| Security | Workspaces run without `NET_RAW` (no spoofing on the shared bridge); 172.16/12 and 100.64/10 added to the blocked private ranges; data directory mode 700; portal passwords 8+ characters; `Clear-Site-Data` stripped from student responses. New [SECURITY.md](SECURITY.md) |
+| UI language | Korean and English. Switch for everyone in Admin console › Settings › Language (default Korean, `RWS_LANG`). Covers the portal, console, server messages and the students' AI environment brief ([architecture](docs/architecture.en.md#10-ui-language-i18n)) |
+| Docs | README and docs split into `.ko.md` / `.en.md`; `README.md` is a bilingual landing page |
+| Security | Workspaces run without `NET_RAW` (no spoofing on the shared bridge); 172.16/12 and 100.64/10 added to the blocked private ranges; data directory mode 700; portal passwords 8+ characters; `Clear-Site-Data` stripped from student responses. New [docs/security.en.md](docs/security.en.md) |
 
 ## Components
 
@@ -86,7 +88,7 @@ Admin console › Workspace images › Add image (`app/images.py`). Registered i
 
 ## Security (summary)
 
-See [SECURITY.md](SECURITY.md) for the full picture.
+See [docs/security.en.md](docs/security.en.md) for the full picture.
 
 - Workspaces cannot talk to each other (`enable_icc=false`), have no raw sockets (`NET_RAW` dropped), and cannot open new connections to the host or private networks (iptables, applied at startup)
 - Each container's sshd gets `AllowUsers <account>`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxStartups 10:30:30` on every start

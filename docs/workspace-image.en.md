@@ -1,6 +1,6 @@
 # Building a workspace image
 
-Requirements for images added in Admin console › **Workspace images (워크스페이스 이미지)**. 한국어: [workspace-image.md](workspace-image.md)
+Requirements for images added in Admin console › **Workspace images (워크스페이스 이미지)**. 한국어: [workspace-image.ko.md](workspace-image.ko.md)
 
 The portal **drives student containers from the outside**: it creates the account, sets the password, edits the SSH configuration and starts apps automatically.
 A container built from an image that breaks the rules below will lack SSH access, passwords, autostart or login records.

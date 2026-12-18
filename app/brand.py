@@ -8,6 +8,7 @@ import html as html_lib
 import re
 
 from . import config, db
+from .i18n import tr
 
 LOGO_DIR = config.APP_DATA / "brand"
 LOGO_MAX_BYTES = 512 * 1024
@@ -48,14 +49,14 @@ def _sniff(data: bytes, content_type: str) -> str:
     head = data[:2048].lstrip().lower()
     if content_type == "image/svg+xml" and (head.startswith(b"<svg") or head.startswith(b"<?xml")) and b"<svg" in head:
         return "svg"
-    raise ValueError("PNG, JPG, WebP, GIF, ICO, SVG 이미지만 올릴 수 있습니다.")
+    raise ValueError(tr('PNG, JPG, WebP, GIF, ICO, SVG 이미지만 올릴 수 있습니다.'))
 
 
 def save_logo(data: bytes, content_type: str):
     if not data:
-        raise ValueError("빈 파일입니다.")
+        raise ValueError(tr('빈 파일입니다.'))
     if len(data) > LOGO_MAX_BYTES:
-        raise ValueError(f"로고 파일은 {LOGO_MAX_BYTES // 1024}KB 이하여야 합니다.")
+        raise ValueError(tr('로고 파일은 {0}KB 이하여야 합니다.', LOGO_MAX_BYTES // 1024))
     ext = _sniff(data, (content_type or "").split(";")[0].strip().lower())
     LOGO_DIR.mkdir(parents=True, exist_ok=True)
     fname = f"logo-{db.now()}.{ext}"

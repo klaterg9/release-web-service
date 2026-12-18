@@ -62,6 +62,8 @@ def tz_offset() -> int:
 
 # Site name shown in the portal, page titles and student guides (admins can change it in the console).
 BRAND = os.environ.get("RWS_BRAND", "RWS").strip() or "RWS"
+# UI language for a new installation (ko / en); changed later in 관리 콘솔 › 설정 › 언어.
+DEFAULT_LANG = os.environ.get("RWS_LANG", "ko").strip().lower() or "ko"
 
 # Public hostname of the portal (no scheme). Used for links, SSH host and the Host header check.
 SITE_DOMAIN = os.environ.get("RWS_DOMAIN", "localhost")
@@ -156,6 +158,7 @@ def mem_max_mb() -> int:
 
 # Defaults; admins can change these in the settings page.
 DEFAULT_SETTINGS = {
+    "lang": DEFAULT_LANG,
     "ssh_host": os.environ.get("RWS_SSH_HOST", SITE_DOMAIN),
     "site_url": os.environ.get("RWS_SITE_URL", f"https://{SITE_DOMAIN}"),
     "default_home_quota_mb": 1024,

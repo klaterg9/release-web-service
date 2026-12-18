@@ -12,7 +12,7 @@ import subprocess
 import threading
 from urllib.parse import urlparse
 
-from . import brand, config, db, docker_mgr, images, proxy
+from . import brand, config, db, docker_mgr, i18n, images, proxy
 
 log = logging.getLogger("rws.agentdoc")
 
@@ -63,6 +63,8 @@ def render(username: str) -> str:
              else "Claude Code 는 `curl -fsSL https://claude.ai/install.sh | bash` 로 설치")
     tool_name = "Codex" if codex else "Claude Code"
     site = brand.name()
+    if i18n.lang() == "en":
+        return _render_en(username, u, host, proxies, ports, codex, site)
     return f"""# {site} 실습 서버 환경 — {username}
 
 이 머신은 {site} 바이브 코딩 실습 서버다. 코드를 작성·실행·배포할 때 아래 환경을 반드시 따른다.
@@ -129,6 +131,101 @@ def render(username: str) -> str:
 """
 
 
+BEGIN_EN = "<!-- RWS:BEGIN — maintained by the portal. Write freely outside this block. -->"
+
+
+def _render_en(username, u, host, proxies, ports, codex, site) -> str:
+    rows = "\n".join(
+        f"| {p['url']} | {p['port']} | {'prefix stripped' if p['strip_prefix'] else 'prefix kept'} |" for p in proxies)
+    sections = []
+    for p in proxies:
+        prefix = p["path"].rstrip("/")
+        if p["strip_prefix"]:
+            sections.append(f"""### {p['path']} → internal port {p['port']} (prefix stripped)
+The proxy removes `{prefix}` and forwards to `/` on internal port `{p['port']}`. Build the app as if it lived at the root (`/`).
+But the browser address is under `{p['path']}`, so:
+- Use **relative paths** for links, images, CSS and fetch calls in HTML/JS (`./style.css`, `api/items`). A path starting with `/` (like `/style.css`) goes to the portal and breaks.
+- Static builds use a relative base: Vite `base: './'`.
+- Good for: static sites, `python -m http.server`, ordinary servers/APIs such as Express, Flask, FastAPI.
+- **Vite/Next dev servers (HMR) do not work in this mode.** If needed, tell the user to switch this address to ‘prefix kept’ in the portal's Deployments tab, then follow the ‘prefix kept’ rules below.""")
+        else:
+            sections.append(f"""### {p['path']} → internal port {p['port']} (prefix kept)
+The proxy forwards the path unchanged (`{p['path']}...`). **Configure the app itself to be served under `{prefix}`.**
+- Vite: `base: '{p['path']}'`, `server: {{ host: '0.0.0.0', port: {p['port']}, allowedHosts: ['{host}'] }}`
+- Next.js: `basePath: '{prefix}'`, `allowedDevOrigins: ['{host}']` in `next.config` · run `next dev -H 0.0.0.0 -p {p['port']}`
+- Express: mount routes under `app.use('{prefix}', router)` · static files too: `app.use('{prefix}', express.static(...))`
+- Flask/FastAPI: put every route under `{prefix}` (Blueprint `url_prefix` / `APIRouter(prefix=...)`).""")
+
+    tools = ("Codex CLI (installed system-wide, do not reinstall)" if codex
+             else "install Claude Code with `curl -fsSL https://claude.ai/install.sh | bash`")
+    tool_name = "Codex" if codex else "Claude Code"
+    mem, disk, rootfs = _mb(u['mem_mb']), _mb(u['home_quota_mb']), _mb(u['rootfs_mb'])
+    return f"""# {site} lab server environment — {username}
+
+This machine is a {site} vibe-coding lab server. Always follow the environment below when writing, running and deploying code.
+
+## Working folder
+- {tool_name} runs in the home folder (`~`). Do not create project files directly in home.
+- Create a **`~/myapp`** folder for a new project and work inside it (`mkdir -p ~/myapp`). If the user names it differently, use `~/<that name>`; for several projects, make one folder per project under `~`.
+- Run commands from the project folder (e.g. `cd ~/myapp && npm install`). When continuing an existing project, check the folders with `ls ~` first.
+
+## Server specs
+- Ubuntu 22.04 (Docker container) · Node.js 22 · Python 3.10 · {tools} · `sudo` available
+- {u['cpus']:g} vCPU · **memory {mem}** · home disk {disk} (system area outside `~`: {rootfs})
+- Above the memory limit the instance swaps to disk and slows down a lot; when the swap allowance runs out too, processes are killed. Always follow ‘Use resources sparingly’ below, and tell the user first when a heavy task is unavoidable.
+- Global npm packages install into `~/.npm-global` (no sudo needed for `npm i -g`).
+
+## Use resources sparingly (the top rule on this server)
+The AI tool itself ({tool_name} uses 150–300MB) runs inside the same {mem} of memory and {disk} of disk. When features are equal, always pick the lightest option and briefly tell the user what you chose.
+
+### Deployment (keeping an app up on a public address)
+- Run deployed apps from a **build**, not a dev server. Dev servers (Vite, `next dev`, `--reload`, nodemon) use hundreds of MB for file watching and HMR: run them only while working and stop them afterwards.
+- **Never serve the home folder (`~`, `/home/{username}`) to the web as is.** Serving all of home — `python3 -m http.server --directory ~`, `cd ~ && python3 -m http.server`, `express.static(os.homedir())` — lets anyone download `~/.codex/auth.json` (login token), `~/.ssh` (SSH keys), `.env`, database files and other projects' source. Keep site files in a dedicated folder (e.g. `~/mysite/`, or `~/mysite/dist/` after a build) and serve only that folder. If `index.html` and friends already sit in home, move them to a new folder first. Keep private files such as `.env`, `*.db`, `.git` out of the served folder too.
+- Frontend only: build it and serve it with Python's built-in server (nothing to install, about 20MB): `npm run build` → `python3 -m http.server <port> --bind 0.0.0.0 --directory dist`
+- Next.js: prefer static export (`output: 'export'` → serve `out/`). Use `next build && next start` only when server features are really needed.
+- One process per backend: Express `node server.js` (no pm2 cluster or multiple instances), FastAPI `uvicorn main:app --host 0.0.0.0 --port <port> --workers 1` (without `--reload`), Flask `flask run --host 0.0.0.0 --port <port>`.
+- Frontend + API: let one server serve both the static files and the API to keep the process count down (Express `express.static('dist')`, FastAPI `StaticFiles`).
+- Builds use a lot of memory. Stop other servers for a moment and build one at a time. If a Node build ends with `Killed` (exit 137), retry with a capped heap: `NODE_OPTIONS=--max-old-space-size=512 npm run build`.
+
+### Databases
+- Default to **SQLite** (no server process, data is one file in home). Python has built-in `sqlite3`; Node 22 has built-in `node:sqlite` with nothing to install (`const {{ DatabaseSync }} = require('node:sqlite')`; the experimental warning can be ignored) or `better-sqlite3`.
+- Settings or a few dozen records fit in a JSON file.
+- Do not install MySQL, PostgreSQL, MongoDB or Redis servers on this machine. Each uses hundreds of MB all the time, and anything installed with `apt` lands in the system area ({rootfs}) and disappears when the instance is recreated. If the user really wants one, suggest a free external hosted database.
+- Keep database files inside home (e.g. `~/myapp/data/app.db`) and add them to `.gitignore`.
+
+### Dependencies and disk
+- Install only the packages you need and pick light ones that do the job (e.g. built-in `Intl` or `dayjs` for dates). Do not add huge UI frameworks or templates without a reason.
+- Clean caches after installing: `npm cache clean --force`, and `pip install --no-cache-dir`. Delete `node_modules` of projects no longer in use.
+- Cap or clean up uploads and logs so they cannot grow forever.
+
+### Checking usage
+- `free` and `top` show the whole server's memory, not this instance's. This instance's usage and limit: `echo "$(( $(grep '^anon ' /sys/fs/cgroup/memory.stat | cut -d' ' -f2) / 1048576 ))MB / $(( $(cat /sys/fs/cgroup/memory.max) / 1048576 ))MB"`
+- Processes using the most memory: `ps -eo rss,args --sort=-rss | head` (RSS in KB)
+- Stop servers you are not using: `tmux ls` → `tmux kill-session -t <name>`
+
+## Public address ↔ internal port (reverse proxy)
+| Public URL | Internal port | Path forwarding |
+|---|---|---|
+{rows}
+
+Common rules:
+- Always bind servers to **`0.0.0.0`**. With `localhost`/`127.0.0.1` the public address cannot reach them.
+- Only the ports in the table above ({ports}) are public. Run new services on one of them. If more ports are needed, tell the user to add a deployment address in the portal (up to 3).
+- The gateway in front handles HTTPS. Run the app over **HTTP**. Requests carry `Host: {host}`, `X-Forwarded-Proto: https` and `X-Forwarded-Prefix` headers. Allow `{host}` in dev-server host checks (Vite `allowedHosts` etc.).
+- WebSockets are passed through. Request bodies are limited to 50MB.
+
+{chr(10).join(sections)}
+
+## Running and checking
+- Run servers inside `tmux` so they keep running after SSH disconnects: `tmux new -s app` → run → `Ctrl+B` `D` to detach, `tmux attach -t app` to return.
+- **Always register a deployed app's start command in `~/.rws/autostart`.** When the server reboots or the instance restarts, every process started by hand stops, and only the commands in this file start again automatically. One command per line; `#` starts a comment. Examples: `cd ~/myapp && node server.js`, `cd ~/site && python3 -m http.server 3000 --bind 0.0.0.0 --directory dist`. Write the deployment command, not a dev server. Autostarted apps can be watched with `tmux attach -t autostart` (one window per app).
+- Internal check: for a prefix-stripped address `curl -i http://localhost:<port>/`; for a prefix-kept address include the path, `curl -i http://localhost:<port>/{username}.../`
+- Public check: open the public URL from the table in a browser or with `curl -I`. A 502 page means the app is not running or is not on 0.0.0.0 / the right port.
+- Push to GitHub with the SSH address (`git@github.com:<id>/<repo>.git`). If there is no `~/.ssh/id_ed25519` key or you get `Permission denied (publickey)`, tell the user to register a key by following the portal's **SSH keys › Server → GitHub** guide. Never print the private key or copy it anywhere.
+- Disk usage: `df -h ~` · biggest folders: `du -sh ~/* ~/.[!.]* 2>/dev/null | sort -h | tail`
+"""
+
+
 _SYNC_SCRIPT = r'''
 import json, os, re, sys, tempfile
 d = json.load(sys.stdin)
@@ -167,7 +264,7 @@ def sync(username: str):
     c = docker_mgr.get_container(username)
     if not c or c.status != "running":
         return
-    payload = json.dumps({"body": render(username), "begin": BEGIN, "end": END,
+    payload = json.dumps({"body": render(username), "begin": BEGIN_EN if i18n.lang() == "en" else BEGIN, "end": END,
                           "targets": TARGETS, "retired": RETIRED, "opt_out": OPT_OUT})
     r = subprocess.run(["docker", "exec", "-i", "-u", username, "-w", f"/home/{username}",
                         "-e", f"HOME=/home/{username}", config.container_name(username),

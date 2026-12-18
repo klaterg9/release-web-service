@@ -13,7 +13,7 @@
 #   --dry-run          print the steps, change nothing
 #   -y, --yes          do not ask before changing Docker's data directory
 #
-# Safe to run again: every step checks what is already in place. See docs/install.md.
+# Safe to run again: every step checks what is already in place. See docs/install.ko.md.
 set -euo pipefail
 
 RWS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,7 +38,7 @@ run()  { if [ "$DRY" = 1 ]; then printf '   [dry-run] %s\n' "$*"; else "$@"; fi;
 die()  { printf '\n\033[31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || [ "$DRY" = 1 ] || die "run as root: sudo $0 $*"
-command -v apt-get >/dev/null || die "this script supports Debian/Ubuntu (apt). See docs/install.md for manual steps."
+command -v apt-get >/dev/null || die "this script supports Debian/Ubuntu (apt). See docs/install.ko.md for manual steps."
 [[ "$DATA_SIZE" =~ ^[0-9]+$ ]] || die "--data-size must be a number of GB"
 
 # Settings already in .env win over defaults (DATA_MOUNT, PORT, ...).
@@ -70,7 +70,7 @@ fs=$(findmnt -no FSTYPE,OPTIONS --mountpoint "$DATA" 2>/dev/null || true)
 if [[ "$fs" == xfs* ]] && [[ "$fs" =~ (prjquota|pquota) ]]; then
   info "already mounted: $fs"
 elif [ -n "$fs" ]; then
-  die "$DATA is mounted but not XFS with prjquota ($fs). Fix it by hand (docs/install.md 2장)."
+  die "$DATA is mounted but not XFS with prjquota ($fs). Fix it by hand (docs/install.ko.md 2장)."
 else
   if [ -e "$DATA_IMG" ]; then
     info "image $DATA_IMG exists, mounting it"
@@ -209,7 +209,7 @@ $(printf '\033[32m')Done.$(printf '\033[0m') Open the portal and finish in 관�
    http://${RWS_DOMAIN:-<server address>}/admin/setup   (or https:// once TLS is set up)
    admin password: ${pw:-<set by RWS_ADMIN_PASSWORD, or see $DATA/app/rws.log>}
 
-Still to do outside this server (docs/install.md):
+Still to do outside this server (docs/install.ko.md):
    - DNS: point ${RWS_DOMAIN:-your domain} at this server
    - HTTPS: a TLS gateway in front, or certbot on this nginx
    - firewall / router: open 80, 443 and the SSH ports shown in 초기 설정

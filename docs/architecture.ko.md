@@ -1,7 +1,7 @@
 # RWS 아키텍처와 주요 기술
 
 RWS 가 어떤 부품으로 이루어져 있고, 각 부분이 어떤 기술로 어떻게 동작하는지 정리한 문서입니다.
-설치 방법은 [install.md](install.md), 보안은 [security.md](security.md), 운영 요약은 [README](../README.md) 를 보세요. English: [architecture.en.md](architecture.en.md)
+설치 방법은 [install.ko.md](install.ko.md), 보안은 [security.ko.md](security.ko.md), 운영 요약은 [README](../README.ko.md) 를 보세요. English: [architecture.en.md](architecture.en.md)
 
 ## 1. 전체 구조
 
@@ -102,7 +102,7 @@ cgroup v2 위에서 Docker 의 메모리 한도 두 개를 씁니다.
 - **수용량 계산** (`config.py`): `수용량 = 호스트 메모리 − 호스트 예약량(기본 1.5GB)`, 계정당 공평 몫 = `수용량 ÷ 활성 계정 수` (64MB 단위).
   호스트 메모리는 커널 값(`MemTotal`)을 쓰되, 관리 콘솔 › 설정 › 호스트 메모리에서 직접 넣을 수 있습니다.
 - 한도와 스왑 허용량은 `docker update` 와 같은 API 로 **재시작 없이** 바뀌고, 제어 서버가 시작할 때 모든 컨테이너에 다시 적용합니다(`apply_mem_all`).
-- **가상 머신 메모리 벌룬 주의**: 하이퍼바이저의 virtio-balloon 이 메모리를 회수하면 `MemTotal` 자체가 줄어듭니다. 학생 서버처럼 메모리를 미리 나눠 주는 용도에는 맞지 않아, 끄려면 커널 옵션 `initcall_blacklist=virtio_balloon_driver_init` 을 씁니다 ([install.md](install.md) 참고).
+- **가상 머신 메모리 벌룬 주의**: 하이퍼바이저의 virtio-balloon 이 메모리를 회수하면 `MemTotal` 자체가 줄어듭니다. 학생 서버처럼 메모리를 미리 나눠 주는 용도에는 맞지 않아, 끄려면 커널 옵션 `initcall_blacklist=virtio_balloon_driver_init` 을 씁니다 ([install.ko.md](install.ko.md) 참고).
 
 ## 5. 웹 라우팅 (nginx)
 
@@ -129,7 +129,7 @@ cgroup v2 위에서 Docker 의 메모리 한도 두 개를 씁니다.
 | 접속 차단 | fail2ban 4개 규칙(`sshd`, `rws-ssh`, `rws-ssh-invalid`, `rws-ssh-slow`). **설치 직후 모두 꺼짐** — 게이트웨이·NAT 뒤에서는 학생 전원이 한 IP 로 보이므로 화이트리스트를 먼저 넣고 켭니다 |
 | 블랙리스트 | iptables 체인 `RWS-BLOCK` (INPUT·DOCKER-USER 의 22번). DB 가 원본이라 재부팅 후 다시 만들어짐 |
 
-데이터 디렉터리 `/srv/rws-data/app`(DB·로그)은 권한 700 입니다. 위협 모델, 운영자 체크리스트, 알려진 한계는 [security.md](security.md) 에 있습니다.
+데이터 디렉터리 `/srv/rws-data/app`(DB·로그)은 권한 700 입니다. 위협 모델, 운영자 체크리스트, 알려진 한계는 [security.ko.md](security.ko.md) 에 있습니다.
 
 학생 SSH 실패는 컨테이너 sshd 로그를 수집기가 읽어 `/var/log/rws/ssh-auth.log` 에 한 줄씩 남기고, fail2ban 이 그 파일을 봅니다. Docker DNAT 뒤라 차단은 `DOCKER-USER` 체인에서 합니다.
 
@@ -156,3 +156,13 @@ cgroup v2 위에서 Docker 의 메모리 한도 두 개를 씁니다.
   - 로그인 단계 아래 접이식 도움말: ChatGPT 설정 › 보안 맨 아래의 “Codex, Excel, PowerPoint 및 Word의 기기 코드 로그인 활성화” 를 켜야 기기 코드 로그인이 됩니다.
 - **기본 이미지**: SSH 접속 → Claude Code 설치(홈에 설치, sudo 불필요) → `claude`.
 - 공통: 서버 → GitHub SSH 키 등록 탭(선택).
+
+## 10. 화면 언어 (i18n)
+
+- 한국어 원문이 번역 키입니다. 번역은 `static/i18n/<언어>.json` 한 파일에 모여 있고, 브라우저와 서버가 같은 파일을 씁니다. 번역이 없는 키는 한국어로 나옵니다.
+- 언어는 전체 설정 하나입니다 (DB settings `lang`, 처음 값 `RWS_LANG`, 기본 `ko`). 관리 콘솔 › 설정 › 언어 에서 바꾸면 모든 사용자에게 적용되고 학생 AI 환경 설명도 다시 씁니다.
+- 브라우저: `static/js/i18n.js` 의 `tx('원문', 인자…)` 가 `{0}` 자리를 채웁니다. 서버가 `<html lang>` 과 `/i18n/<언어>.js`(사전, 파일 변경 시각으로 버전) 를 페이지에 넣습니다. 날짜·숫자는 언어에 맞는 로캘, 시간은 `RWS_TZ` 로 표시합니다.
+- 정적 HTML: `{{t:원문}}` 표시를 서버가 렌더링할 때 바꿉니다.
+- 서버: `app/i18n.py` 의 `tr()` 가 오류 메시지·초기 설정 점검 등을 번역하고, 모듈 수준 표(KPI·fail2ban 규칙·기본 이미지 이름)는 보낼 때 `tr_tree()` 로 바꿉니다. 학생 AI 환경 설명은 언어별 템플릿(`agentdoc.py`)이 따로 있습니다.
+- 관리: `scripts/i18n-check.py` 가 코드에서 키를 모아 빠진 번역·안 쓰는 번역을 보여 줍니다 (`--json` 으로 채울 목록 출력).
+- 범위 밖: 컨테이너 안의 로그인 안내(motd)와 이미지 빌드 로그는 한국어 그대로입니다.

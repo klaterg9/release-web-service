@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import config, db, docker_mgr
+from .i18n import tr
 
 PROBE = b"RWSPROBE "
 TIMEOUT = 4.0
@@ -112,7 +113,7 @@ def _port_free(port: int) -> bool:
 def check(usernames: list[str], overrides: dict[str, int] | None = None) -> dict[str, dict]:
     """Return {username: {status, message, external, internal, target?}} and persist the results."""
     if not _lock.acquire(blocking=False):
-        raise ValueError("다른 포트 점검이 진행 중입니다. 잠시 후 다시 시도하세요.")
+        raise ValueError(tr('다른 포트 점검이 진행 중입니다. 잠시 후 다시 시도하세요.'))
     listeners: list[_Listener] = []
     try:
         host = db.get_settings()["ssh_host"]
@@ -137,35 +138,35 @@ def check(usernames: list[str], overrides: dict[str, int] | None = None) -> dict
             ext = overrides.get(n, r["ssh_public_port"])
             res = {"external": ext, "internal": r["ssh_port"], "checked_at": int(time.time())}
             if not ext:
-                return {**res, "status": "unset", "message": "외부 포트 미지정"}
+                return {**res, "status": "unset", "message": tr('외부 포트 미지정')}
             banner = _read_banner(host, ext)
             if banner is None or banner == b"":
-                return {**res, "status": "unreachable", "message": "응답 없음 — 게이트웨이 포워딩이 없거나 대상이 꺼져 있음"}
+                return {**res, "status": "unreachable", "message": tr('응답 없음 — 게이트웨이 포워딩이 없거나 대상이 꺼져 있음')}
             if banner.startswith(PROBE):
                 got = int(banner[len(PROBE):].strip() or 0)
                 if got == r["ssh_port"]:
-                    return {**res, "status": "ok", "message": "정상 (내부 포트로 연결됨)"}
+                    return {**res, "status": "ok", "message": tr('정상 (내부 포트로 연결됨)')}
                 other = by_internal.get(got)
                 return {**res, "status": "mismatch", "target": other,
-                        "message": f"다른 포트로 연결됨: {got}" + (f" ({other})" if other else "")}
+                        "message": tr('다른 포트로 연결됨: {0}', got) + (f" ({other})" if other else "")}
             if banner.startswith(b"SSH-"):
                 key = _keyscan(host, ext)
                 owner = keys.get(key) if key else None
                 if owner == n:
-                    return {**res, "status": "ok", "message": "정상 (이 계정의 SSH 응답 확인)"}
+                    return {**res, "status": "ok", "message": tr('정상 (이 계정의 SSH 응답 확인)')}
                 if owner == "__host__":
                     return {**res, "status": "mismatch", "target": "host",
-                            "message": "서버 자체 SSH(22번)로 연결됨 — 학생이 서버 본체에 접속하게 됨"}
+                            "message": tr('서버 자체 SSH(22번)로 연결됨 — 학생이 서버 본체에 접속하게 됨')}
                 if owner:
-                    return {**res, "status": "mismatch", "target": owner, "message": f"다른 계정({owner})의 SSH로 연결됨"}
-                return {**res, "status": "mismatch", "target": "other", "message": "다른 서버의 SSH로 연결됨 (이 서버의 호스트 키와 다름)"}
-            return {**res, "status": "unknown", "message": "SSH 가 아닌 다른 서비스가 응답함"}
+                    return {**res, "status": "mismatch", "target": owner, "message": tr('다른 계정({0})의 SSH로 연결됨', owner)}
+                return {**res, "status": "mismatch", "target": "other", "message": tr('다른 서버의 SSH로 연결됨 (이 서버의 호스트 키와 다름)')}
+            return {**res, "status": "unknown", "message": tr('SSH 가 아닌 다른 서비스가 응답함')}
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = dict(zip(usernames, pool.map(one, usernames)))
         for n, res in results.items():
             if res["internal"] not in probing and states.get(n, {}).get("status") != "running" and res["status"] == "unreachable":
-                res["message"] = "내부 포트가 다른 프로그램에 사용 중이라 점검할 수 없음"
+                res["message"] = tr('내부 포트가 다른 프로그램에 사용 중이라 점검할 수 없음')
                 res["status"] = "unknown"
         saved = db.kv_get("port_check", {})
         saved.update(results)

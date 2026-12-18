@@ -1,7 +1,7 @@
 # RWS architecture and key technologies
 
-What RWS is made of and how each part works. Installation: [install.en.md](install.en.md); security: [../SECURITY.md](../SECURITY.md);
-overview: [README](../README.en.md). 한국어: [architecture.md](architecture.md)
+What RWS is made of and how each part works. Installation: [install.en.md](install.en.md); security: [security.en.md](security.en.md);
+overview: [README](../README.en.md). 한국어: [architecture.ko.md](architecture.ko.md)
 
 ## 1. Overview
 
@@ -128,7 +128,7 @@ Short spikes (`npm install`, a build) survive; a program that keeps leaking is e
 | SSH blocking | fail2ban jails `sshd`, `rws-ssh`, `rws-ssh-invalid`, `rws-ssh-slow`, **all off after install** (behind a gateway or NAT every student shares one IP; whitelist first) |
 | Blacklist | iptables chain `RWS-BLOCK` (port 22 in INPUT and DOCKER-USER), rebuilt from the database after a reboot |
 
-The data directory `/srv/rws-data/app` (database, logs) is mode 700. Threat model, checklist and known limitations: [SECURITY.md](../SECURITY.md).
+The data directory `/srv/rws-data/app` (database, logs) is mode 700. Threat model, checklist and known limitations: [docs/security.en.md](security.en.md).
 
 Failed student SSH logins are read from each container's sshd output by the collector and written one per line to `/var/log/rws/ssh-auth.log`, which fail2ban watches. Because of Docker's DNAT, bans are applied in the `DOCKER-USER` chain.
 
@@ -154,3 +154,13 @@ The guide follows the image's AI tool; commands are pre-filled with the account'
   - A fold-out help under the login step: ChatGPT › Settings › Security, at the very bottom, "Enable device code login for Codex, Excel, PowerPoint and Word" must be on for device code login.
 - **Basic image**: SSH in → install Claude Code (into home, no sudo) → `claude`.
 - Both: an optional tab for registering a server-side SSH key with GitHub.
+
+## 10. UI language (i18n)
+
+- The Korean source text is the translation key. Translations live in one file per language, `static/i18n/<lang>.json`, shared by the browser and the server. Keys without a translation fall back to Korean.
+- The language is one global setting (DB settings `lang`, initial value `RWS_LANG`, default `ko`). Changing it in Admin console › Settings › Language applies to every user and rewrites the students' AI environment brief.
+- Browser: `tx('source', args…)` in `static/js/i18n.js` fills `{0}` placeholders. The server puts `<html lang>` and `/i18n/<lang>.js` (the dictionary, versioned by file mtime) into each page. Dates and numbers use the language's locale; times are shown in `RWS_TZ`.
+- Static HTML: `{{t:source}}` markers are replaced when the server renders the page.
+- Server: `tr()` in `app/i18n.py` translates error messages, setup checks and the like; module-level tables (KPIs, fail2ban rules, built-in image names) go through `tr_tree()` when sent. The students' AI environment brief has a template per language (`agentdoc.py`).
+- Maintenance: `scripts/i18n-check.py` collects keys from the code and lists missing and unused translations (`--json` prints a list to fill in).
+- Not covered: the login banner (motd) inside containers and image build logs stay in Korean.

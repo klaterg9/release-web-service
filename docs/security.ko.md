@@ -7,7 +7,7 @@ RWS 는 **여러 학생이 한 서버를 나눠 쓰고, 학생이 직접 만든 
 2. 학생 앱 ↔ 포털: 같은 도메인에서 도는 학생 앱이 포털 로그인(특히 관리자)을 가로챌 수 없어야 합니다.
 3. 학생 ↔ 호스트·내부망: 컨테이너 안에서 서버 본체나 클라우드 내부망에 접근할 수 없어야 합니다.
 
-구조 전체는 [architecture.md](architecture.md) 를 보세요. English: [../SECURITY.md](../SECURITY.md)
+구조 전체는 [architecture.ko.md](architecture.ko.md) 를 보세요. English: [security.en.md](security.en.md)
 
 ## 1. 적용된 조치
 
@@ -65,13 +65,13 @@ RWS 는 **여러 학생이 한 서버를 나눠 쓰고, 학생이 직접 만든 
 
 운영 중
 - [ ] 쓰지 않는 계정은 **계정 비활성화** (로그인·컨테이너·배포 주소 모두 꺼짐)
-- [ ] 정기적으로 `git pull` → `render-deploy.sh --install` → `systemctl restart rws` ([install.md](install.md) 9장)
+- [ ] 정기적으로 `git pull` → `render-deploy.sh --install` → `systemctl restart rws` ([install.ko.md](install.ko.md) 9장)
 - [ ] 이미지 보안 업데이트: Codex 이미지는 새 Codex 버전이 나오면 자동 재빌드되지만 Ubuntu 패키지 층은 캐시를 다시 씁니다. 한 달에 한 번쯤 캐시 없이 새로 빌드하세요.
   ```bash
   cd ~/rws/workspace && sudo docker build --pull --no-cache --target basic -t rws-workspace:basic . && sudo docker build --target codex -t rws-workspace:codex .
   ```
   새 이미지는 각 계정을 ‘초기화’하거나 재생성할 때 적용됩니다 (`.env` 의 `RWS_BRAND`·`RWS_APT_MIRROR`·`RWS_TZ` 를 쓰려면 `--build-arg` 로 넘기세요).
-- [ ] 백업: `rws.db` 와 `homes/` ([install.md](install.md) 9장)
+- [ ] 백업: `rws.db` 와 `homes/` ([install.ko.md](install.ko.md) 9장)
 - [ ] 이벤트 로그에서 `auth.login_failed`, `ssh.scan` 이 급증하는지 확인
 
 ## 3. 알려진 한계

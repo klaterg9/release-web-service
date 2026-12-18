@@ -28,19 +28,19 @@
     el.className = 'qr-overlay';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', `${title || url} QR 코드`);
+    el.setAttribute('aria-label', `${title || url} ${tx('QR 코드')}`);
     el.innerHTML = `
       <div class="qr-bar">
-        <button type="button" class="qr-btn" data-qr-act="full">전체 화면</button>
-        <button type="button" class="qr-btn" data-qr-act="copy">주소 복사</button>
-        <button type="button" class="qr-btn qr-close" data-qr-act="close" aria-label="닫기">닫기 ✕</button>
+        <button type="button" class="qr-btn" data-qr-act="full">${tx('전체 화면')}</button>
+        <button type="button" class="qr-btn" data-qr-act="copy">${tx('주소 복사')}</button>
+        <button type="button" class="qr-btn qr-close" data-qr-act="close" aria-label="${tx('닫기')}">${tx('닫기 ✕')}</button>
       </div>
       <div class="qr-card">
         ${title ? `<div class="qr-title">${esc(title)}</div>` : ''}
         ${sub ? `<div class="qr-sub">${esc(sub)}</div>` : ''}
-        <img class="qr-img" src="${src(url)}" alt="${esc(url)} QR 코드">
+        <img class="qr-img" src="${src(url)}" alt="${tx('{0} QR 코드', esc(url))}">
         <div class="qr-url">${esc(url)}</div>
-        <div class="qr-hint">휴대폰 카메라로 비추면 바로 열립니다</div>
+        <div class="qr-hint">${tx('휴대폰 카메라로 비추면 바로 열립니다')}</div>
       </div>`;
     el.addEventListener('click', async (e) => {
       const act = e.target.closest('[data-qr-act]')?.dataset.qrAct;
@@ -50,9 +50,9 @@
         else el.requestFullscreen?.().catch(() => {});
       } else if (act === 'copy') {
         const b = e.target.closest('button');
-        try { await navigator.clipboard.writeText(url); b.textContent = '복사했습니다'; }
-        catch { b.textContent = '복사 실패'; }
-        setTimeout(() => { if (b.isConnected) b.textContent = '주소 복사'; }, 1500);
+        try { await navigator.clipboard.writeText(url); b.textContent = tx('복사했습니다'); }
+        catch { b.textContent = tx('복사 실패'); }
+        setTimeout(() => { if (b.isConnected) b.textContent = tx('주소 복사'); }, 1500);
       }
     });
     document.body.appendChild(el);
@@ -62,7 +62,7 @@
 
   // Small icon button that opens the overlay.
   const button = (url, title = '', sub = '', cls = 'qr-open') =>
-    `<button type="button" class="${cls}" data-qr="${esc(url)}" data-qr-title="${esc(title)}" data-qr-sub="${esc(sub)}" title="QR 코드 크게 보기" aria-label="QR 코드 크게 보기">${ICON}</button>`;
+    `<button type="button" class="${cls}" data-qr="${esc(url)}" data-qr-title="${esc(title)}" data-qr-sub="${esc(sub)}" title="${tx('QR 코드 크게 보기')}" aria-label="${tx('QR 코드 크게 보기')}">${ICON}</button>`;
 
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-qr]');

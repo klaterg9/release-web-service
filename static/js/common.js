@@ -53,16 +53,16 @@ async function api(method, url, body) {
   }
   const res = await fetch(url, opts);
   // A failed login is also a 401; only treat 401 as an expired session for other calls.
-  if (res.status === 401 && !url.startsWith('/api/auth/login')) { location.href = '/login'; throw new Error('세션이 만료되었습니다.'); }
+  if (res.status === 401 && !url.startsWith('/api/auth/login')) { location.href = '/login'; throw new Error(tx('세션이 만료되었습니다.')); }
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
-  if (!res.ok) throw new Error((data && data.detail) || `요청 실패 (${res.status})`);
+  if (!res.ok) throw new Error((data && data.detail) || `${tx('요청 실패 ({0})', res.status)}`);
   return data;
 }
 
 /* Downloads need the CSRF header too, so fetch as a blob instead of linking. */
 async function download(url, fallbackName) {
   const res = await fetch(url, { headers: { 'X-CSRF-Token': CSRF } });
-  if (!res.ok) throw new Error(`다운로드 실패 (${res.status})`);
+  if (!res.ok) throw new Error(`${tx('다운로드 실패 ({0})', res.status)}`);
   const blob = await res.blob();
   const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || fallbackName;
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
@@ -71,26 +71,28 @@ async function download(url, fallbackName) {
 }
 
 /* ---------- formatting ---------- */
-const KST_FMT = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+// YYYY-MM-DD HH:MM:SS in the server's time zone, whatever the UI language.
+const TIME_FMT = new Intl.DateTimeFormat('en-US', { timeZone: SERVER_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 function fmtTime(ts) {
   if (!ts) return '—';
   const d = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts);
   if (isNaN(d)) return '—';
-  return KST_FMT.format(d).replace(/\. /g, '-').replace('.', '');
+  const p = Object.fromEntries(TIME_FMT.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
 function fmtAgo(ts) {
   if (!ts) return '—';
   const s = Math.floor(Date.now() / 1000 - ts);
-  if (s < 60) return '방금 전';
-  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
-  return `${Math.floor(s / 86400)}일 전`;
+  if (s < 60) return tx('방금 전');
+  if (s < 3600) return `${tx('{0}분 전', Math.floor(s / 60))}`;
+  if (s < 86400) return `${tx('{0}시간 전', Math.floor(s / 3600))}`;
+  return `${tx('{0}일 전', Math.floor(s / 86400))}`;
 }
 function fmtDuration(fromIso) {
   if (!fromIso || fromIso.startsWith('0001')) return '—';
   const s = Math.max(0, Math.floor((Date.now() - new Date(fromIso)) / 1000));
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`;
+  return d ? `${tx('{0}일 {1}시간', d, h)}` : h ? `${tx('{0}시간 {1}분', h, m)}` : `${tx('{0}분', m)}`;
 }
 function fmtBytes(b, digits = 1) {
   if (b == null || isNaN(b)) return '—';
@@ -101,7 +103,7 @@ function fmtBytes(b, digits = 1) {
 }
 const fmtRate = (bps) => `${fmtBytes(bps)}/s`;
 const fmtPct = (v, d = 1) => `${(v || 0).toFixed(d)}%`;
-const fmtNum = (n) => (n || 0).toLocaleString('ko-KR');
+const fmtNum = (n) => (n || 0).toLocaleString(LOCALE);
 
 /* ---------- status indicators ---------- */
 function statusHtml(kind, text) {
@@ -109,12 +111,12 @@ function statusHtml(kind, text) {
   return `<span class="status ${kind === 'busy' ? 'info' : kind}">${icon}${esc(text)}</span>`;
 }
 const CONTAINER_STATUS = {
-  running: ['ok', '실행 중'], exited: ['off', '중지됨'], created: ['off', '생성됨'],
-  restarting: ['info', '재시작 중'], paused: ['warn', '일시정지'], dead: ['err', '오류'], none: ['off', '미생성'],
+  running: ['ok', tx('실행 중')], exited: ['off', tx('중지됨')], created: ['off', tx('생성됨')],
+  restarting: ['info', tx('재시작 중')], paused: ['warn', tx('일시정지')], dead: ['err', tx('오류')], none: ['off', tx('미생성')],
 };
-const BUSY_LABEL = { approve: '승인 처리 중', revoke: '승인 취소 중', start: '시작 중', stop: '중지 중', restart: '재시작 중', reset: '초기화 중', reset_password: '비밀번호 초기화 중', ssh_password: 'SSH 비밀번호 재발급 중', kick: '세션 종료 중' };
+const BUSY_LABEL = { approve: tx('승인 처리 중'), revoke: tx('승인 취소 중'), start: tx('시작 중'), stop: tx('중지 중'), restart: tx('재시작 중'), reset: tx('초기화 중'), reset_password: tx('비밀번호 초기화 중'), ssh_password: tx('SSH 비밀번호 재발급 중'), kick: tx('세션 종료 중') };
 function containerStatus(status, busyAction) {
-  if (busyAction) return statusHtml('busy', BUSY_LABEL[busyAction] || '처리 중');
+  if (busyAction) return statusHtml('busy', BUSY_LABEL[busyAction] || tx('처리 중'));
   const [k, t] = CONTAINER_STATUS[status] || ['warn', status];
   return statusHtml(k, t);
 }
@@ -140,8 +142,8 @@ async function copyText(text, btn) {
     setTimeout(() => (btn.innerHTML = old), 1200);
   }
 }
-const copyBtn = (text, cls = 'inline-copy') => `<button class="${cls}" type="button" title="복사" data-copy="${esc(text)}">${ICONS.copy}</button>`;
-const codeBox = (text, dark = false) => `<div class="codebox${dark ? ' dark' : ''}"><code>${esc(text)}</code><button type="button" title="복사" data-copy="${esc(text)}">${ICONS.copy}</button></div>`;
+const copyBtn = (text, cls = 'inline-copy') => `<button class="${cls}" type="button" title="${tx('복사')}" data-copy="${esc(text)}">${ICONS.copy}</button>`;
+const codeBox = (text, dark = false) => `<div class="codebox${dark ? ' dark' : ''}"><code>${esc(text)}</code><button type="button" title="${tx('복사')}" data-copy="${esc(text)}">${ICONS.copy}</button></div>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-copy]');
   if (b) copyText(b.dataset.copy, b);
@@ -153,20 +155,20 @@ function flash(type, msg, ms = 4500) {
   if (!bar) { bar = document.createElement('div'); bar.className = 'flashbar'; document.body.appendChild(bar); }
   const el = document.createElement('div');
   el.className = `flash ${type}`;
-  el.innerHTML = `${type === 'success' ? ICONS.ok : type === 'error' ? ICONS.err : ICONS.info}<div class="msg">${esc(msg)}</div><button aria-label="닫기">${ICONS.close}</button>`;
+  el.innerHTML = `${type === 'success' ? ICONS.ok : type === 'error' ? ICONS.err : ICONS.info}<div class="msg">${esc(msg)}</div><button aria-label="${tx('닫기')}">${ICONS.close}</button>`;
   el.querySelector('button').onclick = () => el.remove();
   bar.appendChild(el);
   if (ms) setTimeout(() => el.remove(), ms);
 }
 
 /* ---------- modal ---------- */
-function modal({ title, body, confirmText = '확인', cancelText = '취소', danger = false, onConfirm, confirmMatch }) {
+function modal({ title, body, confirmText = tx('확인'), cancelText = tx('취소'), danger = false, onConfirm, confirmMatch }) {
   return new Promise((resolve) => {
     const bd = document.createElement('div');
     bd.className = 'modal-backdrop';
     bd.innerHTML = `<div class="modal${danger ? ' danger' : ''}" role="dialog" aria-modal="true">
-      <div class="modal-header"><h2>${esc(title)}</h2><button class="btn btn-link btn-icon" data-x aria-label="닫기">${ICONS.close}</button></div>
-      <div class="modal-body">${body}${confirmMatch ? `<div class="field mt-4"><label>확인을 위해 <code>${esc(confirmMatch)}</code> 을(를) 입력하세요.</label><input class="input" data-match autocomplete="off"></div>` : ''}<div class="field" data-err hidden><span class="error-text"></span></div></div>
+      <div class="modal-header"><h2>${esc(title)}</h2><button class="btn btn-link btn-icon" data-x aria-label="${tx('닫기')}">${ICONS.close}</button></div>
+      <div class="modal-body">${body}${confirmMatch ? `<div class="field mt-4"><label>${tx('확인을 위해 <code>{0}</code> 을(를) 입력하세요.', esc(confirmMatch))}</label><input class="input" data-match autocomplete="off"></div>` : ''}<div class="field" data-err hidden><span class="error-text"></span></div></div>
       <div class="modal-footer"><button class="btn btn-link" data-x>${esc(cancelText)}</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(confirmText)}</button></div></div>`;
     document.body.appendChild(bd);
     const ok = bd.querySelector('[data-ok]');
@@ -220,8 +222,8 @@ function renderShell({ user, role, title, nav, footer }) {
   top.innerHTML = `
     <a class="brand" href="/">${brandMark()}${esc(BRAND)}<small>${esc(title)}</small></a>
     <div class="spacer"></div>
-    <span class="nav-item nav-user">${ICONS.user}<span class="label">${esc(user)}</span><span class="nav-role">${role === 'admin' ? '관리자' : '학생'}</span></span>
-    <button class="nav-item" id="logoutBtn">${ICONS.logout}<span class="label">로그아웃</span></button>`;
+    <span class="nav-item nav-user">${ICONS.user}<span class="label">${esc(user)}</span><span class="nav-role">${role === 'admin' ? tx('관리자') : tx('학생')}</span></span>
+    <button class="nav-item" id="logoutBtn">${tx('{0}<span class="label">로그아웃</span>', ICONS.logout)}</button>`;
   document.body.prepend(top);
   $('#logoutBtn').onclick = async () => {
     try { await api('POST', '/api/auth/logout'); } catch {}
@@ -292,19 +294,19 @@ function barChart(canvas, { labels, datasets, stacked = true, yFmt = (v) => v })
 const tsLabel = (ts, long) => {
   const d = new Date(ts * 1000);
   const o = long ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' };
-  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false, ...o });
+  return d.toLocaleString(LOCALE, { timeZone: SERVER_TZ, hour12: false, ...o });
 };
 
 /* ---------- sortable tables ----------
    Every <table class="table"> with a <thead> sorts by clicking a header: ascending → descending → original order.
    A cell sorts by its data-sort attribute when present, else an <input>'s value, else its text
-   ("1.2 GB", "35%", "3분 전", "2026-12-04 15:30" and plain numbers compare by value; '—' and blanks go last).
+   ("1.2 GB", "35%", "3분 전" / "3 min ago", "2026-12-04 15:30" and plain numbers compare by value; '—' and blanks go last).
    Pages redraw tables with innerHTML on every poll, so the chosen column is remembered per page + table
    and re-applied whenever a header without aria-sort shows up again.
    Opt out: class "no-sort" on the table or a <th>. Checkbox and empty headers never sort. */
 const TABLE_SORT_KEY = 'rws.tableSort';
 const BYTE_UNITS = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
-const AGO_UNITS = { 분: 60, 시간: 3600, 일: 86400 };
+const AGO_UNITS = { 분: 60, 시간: 3600, 일: 86400, min: 60, h: 3600, d: 86400 };
 
 function sortStates() {
   try { return JSON.parse(sessionStorage.getItem(TABLE_SORT_KEY)) || {}; } catch { return {}; }
@@ -330,8 +332,8 @@ function cellSortValue(td) {
   const input = td.querySelector('input:not([type=checkbox]), select');
   const t = (input ? input.value : td.textContent).replace(/\s+/g, ' ').trim();
   if (!t || t === '—' || t === '-') return null;
-  if (t === '방금 전') return -1;
-  let m = t.match(/^(\d+)\s*(분|시간|일) 전/);
+  if (t === tx('방금 전')) return -1;
+  let m = t.match(/^(\d+)\s*(분|시간|일) 전/) || t.match(/^(\d+)\s*(min|h|d) ago/);
   if (m) return -(m[1] * AGO_UNITS[m[2]]);        // "3분 전" is newer (larger) than "2일 전"
   m = t.match(/^(-?[\d,]*\.?\d+)\s*(B|KB|MB|GB|TB)\b/);
   if (m) return parseFloat(m[1].replace(/,/g, '')) * BYTE_UNITS[m[2]];
@@ -340,7 +342,7 @@ function cellSortValue(td) {
   if (m) return parseFloat(m[0].replace(/,/g, ''));
   return t;
 }
-const SORT_COLLATOR = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+const SORT_COLLATOR = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' });
 
 function applyTableSort(table, col, dir) {
   const body = table.tBodies[0];
