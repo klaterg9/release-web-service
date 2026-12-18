@@ -5,7 +5,6 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from . import config, db
 
-KST = 9 * 3600
 DAY = 86400
 STUDENT = "username LIKE 'user%'"
 
@@ -120,21 +119,22 @@ def window_kpis(s: int, e: int) -> dict:
 
 
 def daily_series(s: int, e: int) -> list[dict]:
-    """Per-KST-day activity between s and e (inclusive of partial days)."""
-    first, last = (s + KST) // DAY, (min(e, int(time.time())) - 1 + KST) // DAY
+    """Per-day (RWS_TZ) activity between s and e (inclusive of partial days)."""
+    TZO = config.tz_offset()   # local midnight of RWS_TZ
+    first, last = (s + TZO) // DAY, (min(e, int(time.time())) - 1 + TZO) // DAY
     rows = {}
-    for r in db.q(f"SELECT (ts+{KST})/{DAY} d, type, COUNT(*) n, COUNT(DISTINCT username) u FROM events "
+    for r in db.q(f"SELECT (ts+{TZO})/{DAY} d, type, COUNT(*) n, COUNT(DISTINCT username) u FROM events "
                   f"WHERE ts >= ? AND ts < ? AND type IN ('auth.login','ssh.login') AND {STUDENT} GROUP BY d, type", (s, e)):
         rows.setdefault(r["d"], {})[r["type"]] = r["n"]
-    for r in db.q(f"SELECT (ts+{KST})/{DAY} d, COUNT(DISTINCT username) u FROM events WHERE ts >= ? AND ts < ? "
+    for r in db.q(f"SELECT (ts+{TZO})/{DAY} d, COUNT(DISTINCT username) u FROM events WHERE ts >= ? AND ts < ? "
                   f"AND type IN ('auth.login','ssh.login') AND {STUDENT} GROUP BY d", (s, e)):
         rows.setdefault(r["d"], {})["active"] = r["u"]
-    for r in db.q(f"SELECT (hour+{KST})/{DAY} d, SUM(requests) n FROM proxy_hourly WHERE hour >= ? AND hour < ? GROUP BY d", (s, e)):
+    for r in db.q(f"SELECT (hour+{TZO})/{DAY} d, SUM(requests) n FROM proxy_hourly WHERE hour >= ? AND hour < ? GROUP BY d", (s, e)):
         rows.setdefault(r["d"], {})["proxy"] = r["n"]
     out = []
     for d in range(first, last + 1):
         v = rows.get(d, {})
-        out.append({"day": d * DAY - KST, "web": v.get("auth.login", 0), "ssh": v.get("ssh.login", 0),
+        out.append({"day": d * DAY - TZO, "web": v.get("auth.login", 0), "ssh": v.get("ssh.login", 0),
                     "proxy": v.get("proxy", 0), "active": v.get("active", 0)})
     return out
 
@@ -267,9 +267,11 @@ def build_router(require_admin, client_ip) -> APIRouter:
     @r.get("/timeline")
     def timeline(s=Depends(require_admin)):
         first = _n("SELECT MIN(ts) FROM events") or db.now()
-        start = (first + KST) // DAY * DAY - KST
+        TZO = config.tz_offset()
+        start = (first + TZO) // DAY * DAY - TZO
         return {"daily": daily_series(start, db.now() + 1),
                 "releases": db.q("SELECT id, label, released_at FROM releases ORDER BY released_at"),
-                "periods": db.q("SELECT id, label, start_ts, end_ts FROM periods ORDER BY start_ts")}
+                "periods": db.q("SELECT id, label, start_ts, end_ts FROM periods ORDER BY start_ts"),
+                "tz": config.TZ, "tz_offset": TZO}
 
     return r

@@ -212,7 +212,7 @@ sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 50000:50018/tc
 | `RWS_DATA_MOUNT` | /srv/rws-data | 2·3장과 함께 바꿈 |
 | `RWS_SUBNET` | 172.30.0.0/24 | 서버의 다른 네트워크와 겹치면 변경. 이미 만든 컨테이너는 ‘초기화’ 필요 |
 | `RWS_NETWORK_MTU` | 1400 | 3장 |
-| `RWS_TZ` | Asia/Seoul | 학생 컨테이너 시간대 (이미지 다시 빌드) |
+| `RWS_TZ` | Asia/Seoul | 시간대: 학생 컨테이너(이미지 다시 빌드), 통계의 하루 경계, Codex 자동 업데이트 시각(`render-deploy.sh --install` 다시 실행) |
 | `RWS_APT_MIRROR` | (공식) | 이미지 빌드용 apt 미러. 한국이면 `http://mirror.kakao.com` |
 | `RWS_IMAGE_UPLOAD_MAX_MB` | 8192 | 콘솔 이미지 업로드 한도 |
 | `RWS_ADMIN_PASSWORD` | (무작위) | 처음 DB 를 만들 때만 사용 |

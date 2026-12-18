@@ -1,16 +1,17 @@
 /* Admin › 비교 분석: compare KPIs across releases, practice periods or custom ranges.
    Loaded before admin.js (which owns the router and shared page helpers). */
-const KST_OFFSET = 9 * 3600;
+// Server time zone (RWS_TZ); replaced by the timeline response before anything is drawn.
+let TZ_OFFSET = 9 * 3600, TZ_NAME = 'Asia/Seoul';
 const DAY_S = 86400;
 const WINDOW_COLORS = ['#687078', '#0073bb', '#ec7211', '#1d8102', '#8456ce', '#c33d69'];
 
 const cmp = { tab: 'releases', mode: 'total', selRel: null, selPer: null, custom: null, result: null, trend: 'active' };
 
-const dateToTs = (d) => Math.floor(Date.parse(`${d}T00:00:00+09:00`) / 1000);
-const dtLocalToTs = (v) => Math.floor(Date.parse(`${v}:00+09:00`) / 1000);
-const tsToDate = (ts) => new Date((ts + KST_OFFSET) * 1000).toISOString().slice(0, 10);
-const tsToDtLocal = (ts) => new Date((ts + KST_OFFSET) * 1000).toISOString().slice(0, 16);
-const todayStart = () => Math.floor((Date.now() / 1000 + KST_OFFSET) / DAY_S) * DAY_S - KST_OFFSET;
+const dateToTs = (d) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) - TZ_OFFSET;
+const dtLocalToTs = (v) => Math.floor(Date.parse(`${v}:00Z`) / 1000) - TZ_OFFSET;
+const tsToDate = (ts) => new Date((ts + TZ_OFFSET) * 1000).toISOString().slice(0, 10);
+const tsToDtLocal = (ts) => new Date((ts + TZ_OFFSET) * 1000).toISOString().slice(0, 16);
+const todayStart = () => Math.floor((Date.now() / 1000 + TZ_OFFSET) / DAY_S) * DAY_S - TZ_OFFSET;
 const fmtRange = (s, e) => `${tsToDate(s)} ~ ${tsToDate(e - 1)}`;
 const fmtDays = (d) => (d >= 1 ? `${d.toFixed(d % 1 ? 1 : 0)}일` : `${(d * 24).toFixed(1)}시간`);
 
@@ -70,6 +71,7 @@ const TOOLTIP = { backgroundColor: '#232f3e', padding: 8, cornerRadius: 2, mode:
 async function pageCompare(_, alive) {
   const [rel, per, tl] = await Promise.all([api('GET', '/api/admin/releases'), api('GET', '/api/admin/periods'), api('GET', '/api/admin/timeline')]);
   if (!alive()) return;
+  if (tl.tz) { TZ_NAME = tl.tz; TZ_OFFSET = tl.tz_offset || 0; }
   if (!cmp.selRel) cmp.selRel = new Set(rel.releases.slice(-2).map((r) => r.id));
   if (!cmp.selPer) cmp.selPer = new Set(per.periods.slice(-2).map((p) => p.id));
   if (!cmp.custom) presetCustom('last7');
@@ -146,13 +148,13 @@ async function runCompare(rel, per, alive) {
 function drawTimeline(tl) {
   const days = tl.daily.map((d) => d.day);
   const idxOf = (ts) => {
-    const day = Math.floor((ts + KST_OFFSET) / DAY_S) * DAY_S - KST_OFFSET;
+    const day = Math.floor((ts + TZ_OFFSET) / DAY_S) * DAY_S - TZ_OFFSET;
     return Math.max(0, Math.min(days.length - 1, days.indexOf(day) === -1 ? (ts < days[0] ? 0 : days.length - 1) : days.indexOf(day)));
   };
   newChart($('#tlChart'), {
     type: 'bar',
     data: {
-      labels: tl.daily.map((d) => new Date(d.day * 1000).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' })),
+      labels: tl.daily.map((d) => new Date(d.day * 1000).toLocaleDateString('ko-KR', { timeZone: TZ_NAME, month: 'numeric', day: 'numeric' })),
       datasets: [
         { label: '포털 로그인', data: tl.daily.map((d) => d.web), backgroundColor: '#0073bb', stack: 'a', maxBarThickness: 24, borderRadius: 1 },
         { label: 'SSH 접속', data: tl.daily.map((d) => d.ssh), backgroundColor: '#ec7211', stack: 'a', maxBarThickness: 24, borderRadius: 1 },
@@ -255,7 +257,7 @@ function tabPeriods(per) {
 function presetCustom(kind) {
   const t = todayStart();
   const d = (ts) => tsToDate(ts);
-  const kstNow = new Date((t + KST_OFFSET) * 1000);
+  const kstNow = new Date((t + TZ_OFFSET) * 1000);
   if (kind === 'last7') cmp.custom = [{ label: '이전 7일', start: d(t - 13 * DAY_S), end: d(t - 7 * DAY_S) }, { label: '최근 7일', start: d(t - 6 * DAY_S), end: d(t) }];
   if (kind === 'week') {
     const mon = t - ((kstNow.getUTCDay() + 6) % 7) * DAY_S;
@@ -263,7 +265,7 @@ function presetCustom(kind) {
   }
   if (kind === 'month') {
     const y = kstNow.getUTCFullYear(), m = kstNow.getUTCMonth();
-    const first = (yy, mm) => Date.UTC(yy, mm, 1) / 1000 - KST_OFFSET;
+    const first = (yy, mm) => Date.UTC(yy, mm, 1) / 1000 - TZ_OFFSET;
     cmp.custom = [{ label: '지난 달', start: d(first(y, m - 1)), end: d(first(y, m) - DAY_S) }, { label: '이번 달', start: d(first(y, m)), end: d(first(y, m + 1) - DAY_S) }];
   }
   if (kind === 'last30') cmp.custom = [{ label: '이전 30일', start: d(t - 59 * DAY_S), end: d(t - 30 * DAY_S) }, { label: '최근 30일', start: d(t - 29 * DAY_S), end: d(t) }];

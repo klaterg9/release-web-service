@@ -384,6 +384,7 @@ def instance_view(username: str, with_checks=False) -> dict:
         "images": images.labels(),
         "proxies": proxies,
         "agent_prompt": agentdoc.render(username),
+        "tz": config.TZ,
         "max_extra_proxies": config.MAX_EXTRA_PROXIES,
         "mem_budget": {"capacity_mb": config.mem_capacity_mb(), "fair_mb": fair_mem_mb(),
                        "allocated_mb": allocated_mem_mb(), "max_mb": config.mem_max_mb()},

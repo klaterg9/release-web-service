@@ -2,7 +2,7 @@
 Description=RWS: daily check for a new Codex CLI
 
 [Timer]
-OnCalendar=*-*-* 04:30:00 Asia/Seoul
+OnCalendar=*-*-* 04:30:00 @RWS_TZ@
 RandomizedDelaySec=20min
 Persistent=true
 

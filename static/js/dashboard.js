@@ -116,6 +116,9 @@ function kv(label, value) {
 
 const osTab = /Win/.test(navigator.platform) ? 'win' : 'unix';
 let keyTab = (() => { try { return localStorage.getItem('rws-keytab') || osTab; } catch { return osTab; } })();
+// Codex guide: 'cli' = SSH with the password and use Codex in the terminal (fastest),
+// 'app' = SSH key + config so the Codex desktop app can connect.
+let guideMode = (() => { try { return localStorage.getItem('rws-guidemode') || 'cli'; } catch { return 'cli'; } })();
 
 function codexSection(i) {
   const u = i.username, host = i.ssh.host, port = i.ssh.port;
@@ -147,10 +150,23 @@ function codexSection(i) {
     </div>`;
   };
   const codex = i.tool === 'codex';
+  // Shown under the login step; data-keep keeps it open across the 15s re-render.
+  const deviceHelp = `<details class="faq mt-3" data-keep="faq-device"${openCards.has('faq-device') ? ' open' : ''}>
+      <summary>혹시 <strong>‘Codex, Excel, PowerPoint 및 Word의 기기 코드 로그인’을 켜라</strong>는 메시지가 뜨셨나요?</summary>
+      <div class="faq-body">
+        <p>ChatGPT 계정에서 기기 코드 로그인이 꺼져 있으면 나오는 안내입니다. 이름에 Excel·PowerPoint·Word 가 함께 있지만 <strong>Codex 로그인에 필요한 그 설정</strong>이 맞습니다. 계정마다 처음 한 번만 켜면 됩니다.</p>
+        <ol>
+          <li><strong>내 PC 브라우저</strong>에서 <a href="https://chatgpt.com/" target="_blank" rel="noopener">chatgpt.com</a> 에 로그인합니다.</li>
+          <li>왼쪽 아래 프로필 → <strong>설정(Settings)</strong> → <strong>보안(Security)</strong> 으로 갑니다.</li>
+          <li><strong>Codex, Excel, PowerPoint 및 Word의 기기 코드 로그인 활성화</strong> 스위치를 켭니다 (켜지면 파란색). 보안 화면의 <strong>맨 아래</strong>에 있어서 끝까지 스크롤해야 보입니다. 영어 화면이면 <em>Enable device code login</em> 항목입니다.</li>
+          <li>서버 창으로 돌아와 <code>codex login --device-auth</code> 를 다시 실행합니다.</li>
+        </ol>
+        <p class="text-sm muted">학교·회사(팀/Enterprise/Edu) 워크스페이스 계정이라 항목이 없거나 바꿀 수 없으면 그 워크스페이스 관리자가 허용해야 합니다. 그동안은 개인 ChatGPT 계정으로 로그인하세요.</p>
+      </div></details>`;
   const keyPathCmd = (os) => os === 'win' ? `Resolve-Path "$env:USERPROFILE\\.ssh\\${key}"` : `echo ~/.ssh/${key}`;
   const shared = (pc, os) => `
       ${step(pc, '접속 확인', `비밀번호를 묻지 않고 서버 프롬프트(<code>${u}@${u}:~$</code>)가 나오면 성공입니다. 처음 한 번 <code>yes</code> 를 묻을 수 있습니다.`, `ssh ${alias}`)}
-      ${step('서버', 'Codex 로그인 (처음 한 번)', `4단계로 접속한 서버 창에서 실행하세요. 화면에 나온 주소를 <strong>내 PC 브라우저</strong>에서 열고 코드를 입력해 ChatGPT 계정으로 로그인합니다. Codex 는 서버에 이미 설치되어 있으니 <code>npm</code>·<code>pip</code> 로 따로 설치하지 마세요.`, 'codex --version\ncodex login --device-auth')}
+      ${step('서버', 'Codex 로그인 (처음 한 번)', `4단계로 접속한 서버 창에서 실행하세요. 화면에 나온 주소를 <strong>내 PC 브라우저</strong>에서 열고 코드를 입력해 ChatGPT 계정으로 로그인합니다. Codex 는 서버에 이미 설치되어 있으니 <code>npm</code>·<code>pip</code> 로 따로 설치하지 마세요.`, 'codex --version\ncodex login --device-auth', deviceHelp)}
       ${step('내 PC · Codex 앱', 'Codex 앱에서 서버 연결', `Codex 앱에서 SSH 원격 연결을 추가할 때 아래 값을 입력하세요. 호스트 목록에 <code>${alias}</code> 가 보이면 그걸 골라도 됩니다. 작업 폴더는 <code>/home/${u}</code> 아래에 만드세요.`, '',
         inlineInfo(row('SSH 대상 (user@host)', `${u}@${host}`) + row('호스트 (Host)', host) + row('포트 (Port)', String(port)) + row('사용자 (User)', u)
           + `<tr><th>개인 키 (IdentityFile)</th><td><div class="text-sm muted">키 파일 경로를 물으면 내 PC 에서 아래 명령을 실행해 나온 <strong>전체 경로</strong>를 붙여넣으세요.</div>${codeBox(keyPathCmd(os))}</td></tr>`))}
@@ -180,6 +196,10 @@ function codexSection(i) {
       ${step('내 PC · 터미널', '서버에서 공개키 지우기', '서버의 <code>authorized_keys</code> 에서 이 PC 의 키 한 줄만 지웁니다. 비밀번호를 물으면 아래 <strong>SSH 비밀번호</strong>를 복사해 붙여넣으세요.', `k=$(cut -d' ' -f2 ~/.ssh/${key}.pub)\nssh ${alias} "${unregister}"`, inlineInfo(pwRow))}
       ${step('내 PC · 터미널', '내 PC 의 키 파일 지우기', '', `rm -f ~/.ssh/${key} ~/.ssh/${key}.pub`)}
       ${step('내 PC · 터미널', 'SSH 설정 파일에서 서버 지우기', `<code>Host ${alias}</code> 블록만 지우고 나머지 설정은 그대로 둡니다.`, `awk '/^Host /{skip=($2=="${alias}")} !skip' ~/.ssh/config > ~/.ssh/config.tmp && mv ~/.ssh/config.tmp ~/.ssh/config`)}`)}`,
+    quick: `<ol class="steps">
+      ${step('내 PC · 터미널', '서버에 접속', 'Windows 는 PowerShell, macOS·Linux 는 터미널에서 실행하세요. 처음이면 <code>yes</code> 를 입력하고, 비밀번호는 아래 값을 복사해 붙여넣습니다 (입력해도 화면에 표시되지 않습니다). 서버 프롬프트(<code>' + u + '@' + u + ':~$</code>)가 나오면 성공입니다.', i.ssh.command, inlineInfo(pwRow))}
+      ${step('서버', 'Codex 로그인 (처음 한 번)', '1단계로 접속한 서버 창에서 실행하세요. 화면에 나온 주소를 <strong>내 PC 브라우저</strong>에서 열고, 표시된 코드를 입력해 ChatGPT 계정으로 로그인합니다. Codex 는 이미 설치되어 있으니 따로 설치하지 마세요.', 'codex login --device-auth', deviceHelp)}
+      ${step('서버', 'Codex 실행', '홈(<code>~</code>)에서 바로 실행합니다. 프로젝트 폴더(<code>~/myapp</code>)는 Codex 가 알아서 만들고 그 안에서 작업합니다.', 'codex')}</ol>`,
     start: `<ol class="steps">
       ${step('내 PC · 터미널', '서버에 접속', 'Windows 는 PowerShell, macOS·Linux 는 터미널에서 실행하세요. 처음이면 <code>yes</code> 를 입력하고, 비밀번호는 아래 값을 복사해 붙여넣습니다 (입력해도 화면에 표시되지 않습니다). 서버 프롬프트(<code>' + u + '@' + u + ':~$</code>)가 나오면 성공입니다.', i.ssh.command, inlineInfo(pwRow))}
       ${step('서버', 'Claude Code 설치 (처음 한 번)', '1단계로 접속한 서버 창에서 실행하세요. 홈 디렉터리(<code>~/.local</code>)에 설치되므로 <code>sudo</code> 는 필요 없습니다.', 'curl -fsSL https://claude.ai/install.sh | bash\nsource ~/.bashrc\nclaude --version')}
@@ -202,19 +222,27 @@ function codexSection(i) {
       ${step('브라우저', 'GitHub 에서 키 지우기', `<a href="https://github.com/settings/keys" target="_blank" rel="noopener">GitHub › Settings › SSH keys</a> 에서 <code>rws-${u}</code> 키의 <strong>Delete</strong> 를 누르세요.`, '')}
       ${step('서버', '서버의 키 파일 지우기', '', 'rm -f ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub')}`, '인스턴스가 초기화되었다면 서버의 키는 이미 지워졌으니 1단계만 하면 됩니다.')}`,
   };
-  const tabList = codex
-    ? [['win', '내 PC 가 Windows'], ['unix', '내 PC 가 macOS·Linux'], ['github', '서버 → GitHub (선택)']]
-    : [['start', 'Claude Code 시작'], ['github', '서버 → GitHub (선택)']];
-  const active = tabList.some(([k]) => k === keyTab) ? keyTab : (codex ? osTab : 'start');
+  const mode = codex ? guideMode : 'cli';
+  const gh = ['github', '서버 → GitHub (선택)'];
+  const tabList = !codex ? [['start', 'Claude Code 시작'], gh]
+    : mode === 'cli' ? [['quick', '터미널에서 시작'], gh]
+      : [['win', '내 PC 가 Windows'], ['unix', '내 PC 가 macOS·Linux'], gh];
+  const active = tabList.some(([k]) => k === keyTab) ? keyTab : tabList[0][0] === 'win' ? osTab : tabList[0][0];
   const tip = active === 'github'
     ? '서버의 키는 홈 디렉터리(<code>~/.ssh</code>)에 저장됩니다. 관리자가 인스턴스를 <strong>초기화</strong>하면 키도 지워지므로 GitHub 에 다시 등록해야 합니다.'
     : active === 'start'
       ? '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 1단계로 접속한 서버 창에서 실행합니다. 인스턴스가 <strong>초기화</strong>되면 2단계(Claude Code 설치)를 다시 하면 됩니다.'
-      : '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 4단계로 접속한 서버 창에서 실행합니다. 개인 키(<code>' + key + '</code>, .pub 가 없는 파일)는 내 PC 에만 두고 절대 공유하지 마세요. 인스턴스가 <strong>초기화</strong>되면 2단계(공개키 등록)와 5단계(Codex 로그인)만 다시 하면 됩니다. 이전 이름(<code>gws-' + u + '</code>, <code>vibelab-' + u + '</code>)으로 이미 등록했다면 그대로 써도 됩니다.';
+    : active === 'quick'
+      ? '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 1단계로 접속한 서버 창에서 실행합니다. 접속할 때마다 SSH 비밀번호를 붙여넣습니다. 비밀번호 없이 접속하거나 <strong>Codex 앱</strong>으로 연결하려면 위에서 ‘Codex 앱 연결’을 고르세요. 인스턴스가 <strong>초기화</strong>되면 2단계(Codex 로그인)만 다시 하면 됩니다.'
+      : '<span class="badge blue">내 PC</span> 단계는 내 컴퓨터에서, <span class="badge orange">서버</span> 단계는 4단계로 접속한 서버 창에서 실행합니다. 개인 키(<code>' + key + '</code>, .pub 가 없는 파일)는 내 PC 에만 두고 절대 공유하지 마세요. 인스턴스가 <strong>초기화</strong>되면 2단계(공개키 등록)와 5단계(Codex 로그인)만 다시 하면 됩니다.';
   return `<section class="container" id="codex">
-    <div class="container-header"><div><h2>${codex ? 'Codex 연결 가이드' : 'Claude Code 시작 가이드'} <span class="counter">${esc(i.images[i.image] || i.image)}</span></h2><div class="sub">${codex ? '내 PC 에서 키 발급 → 서버에 등록 → Codex 연결' : 'SSH 접속 → Claude Code 설치 → 실행'} 순서로 진행하세요. 명령어는 내 계정 정보로 채워져 있습니다.</div></div></div>
+    <div class="container-header"><div><h2>${codex ? 'Codex 연결 가이드' : 'Claude Code 시작 가이드'} <span class="counter">${esc(i.images[i.image] || i.image)}</span></h2><div class="sub">${!codex ? 'SSH 접속 → Claude Code 설치 → 실행' : mode === 'cli' ? 'SSH 접속 → Codex 로그인 → 실행' : '내 PC 에서 키 발급 → 서버에 등록 → Codex 연결'} 순서로 진행하세요. 명령어는 내 계정 정보로 채워져 있습니다.</div></div></div>
     <div class="container-body">
-      ${port ? `<div class="segmented" id="keyTabs">${tabList.map(([k, l]) => `<button data-kt="${k}" class="${active === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+      ${port && codex ? `<div class="guide-modes" id="guideMode">${[
+        ['cli', '터미널에서 바로 쓰기', '키 설정 없이 SSH 비밀번호로 접속해 Codex CLI 로그인 → 바로 시작 (가장 빠름)'],
+        ['app', 'Codex 앱 연결', 'SSH 키를 만들어 비밀번호 없이 접속하고, Codex 앱(데스크톱)에서 서버에 연결'],
+      ].map(([k, t, d]) => `<button type="button" data-gm="${k}" class="${mode === k ? 'active' : ''}"><strong>${t}</strong><span>${d}</span></button>`).join('')}</div>` : ''}
+      ${port ? `<div class="segmented${codex ? ' mt-4' : ''}" id="keyTabs">${tabList.map(([k, l]) => `<button data-kt="${k}" class="${active === k ? 'active' : ''}">${l}</button>`).join('')}</div>
       <div class="mt-5">${tabs[active]}</div>
       <div class="alert mt-5">${ICONS.info}<div class="alert-body">${tip}</div></div>`
       : `<div class="alert warning">${ICONS.alert}<div class="alert-body">SSH 포트가 아직 지정되지 않아 명령어를 만들 수 없습니다. 관리자에게 문의하세요.</div></div>`}
@@ -269,7 +297,7 @@ function envSection(i) {
   const u = i.username;
   const li = (title, body) => `<li><strong>${title}</strong> — ${body}</li>`;
   const tools = [
-    li('운영체제', 'Ubuntu 22.04 (시간대 Asia/Seoul)'),
+    li('운영체제', `Ubuntu 22.04 (시간대 ${esc(i.tz || 'Asia/Seoul')})`),
     li('Node.js 22 · npm', '<code>npm install -g</code> 는 홈의 <code>~/.npm-global</code> 에 설치되므로 <code>sudo</code> 없이 됩니다'),
     li('Python 3.10', '<code>python</code>·<code>pip</code>·<code>venv</code> 사용 가능. 프로젝트마다 <code>python -m venv .venv</code> 를 권장합니다'),
     li('개발 도구', '<code>git</code> · <code>tmux</code> · <code>vim</code>/<code>nano</code> · <code>build-essential</code>(gcc, make) · <code>curl</code>/<code>wget</code> · <code>jq</code> · <code>tree</code> · <code>htop</code>'),
@@ -303,6 +331,12 @@ function bind() {
   $$('details.collapsible[id]').forEach((d) => d.addEventListener('toggle', () => { d.open ? openCards.add(d.id) : openCards.delete(d.id); }));
   $('#refresh')?.addEventListener('click', load);
   $('#pwToggle')?.addEventListener('click', () => { showPw = !showPw; render(); });
+  $$('details[data-keep]').forEach((d) => d.addEventListener('toggle', () => { d.open ? openCards.add(d.dataset.keep) : openCards.delete(d.dataset.keep); }));
+  $$('#guideMode button').forEach((b) => b.addEventListener('click', () => {
+    guideMode = b.dataset.gm;
+    try { localStorage.setItem('rws-guidemode', guideMode); } catch {}
+    render();
+  }));
   $$('#keyTabs button').forEach((b) => b.addEventListener('click', () => {
     keyTab = b.dataset.kt;
     try { localStorage.setItem('rws-keytab', keyTab); } catch {}

@@ -4,7 +4,8 @@
 웹 포털(`https://<RWS_DOMAIN>`)에서 승인·관리·모니터링합니다.
 
 - 사이트 이름 기본값은 **RWS** 입니다. `.env` 의 `RWS_BRAND` 나 관리 콘솔 › 설정 › ‘사이트 이름 · 로고’에서 바꾸고, 로고 이미지도 올릴 수 있습니다.
-- 환경변수(`RWS_*`), 서비스(`rws.service`), 이미지(`rws-workspace:*`), 데이터 경로(`/srv/rws-data`) 같은 내부 이름은 모두 `rws` 접두어를 씁니다. v1.1 이전의 `GWS_*` 환경변수, 이미지의 `GWS_USER`/`/etc/ssh/gws_keys`, 학생 홈의 `~/.gws/autostart` 도 계속 인식합니다. 기존 서버 이전 방법은 [docs/install.md](docs/install.md#gws에서-rws로-이전) 를 참고하세요.
+- 환경변수(`RWS_*`), 서비스(`rws.service`), 이미지(`rws-workspace:*`), 데이터 경로(`/srv/rws-data`) 같은 내부 이름은 모두 `rws` 접두어를 씁니다.
+- 설치마다 다른 값(도메인, SSH 호스트, 계정 수, 시간대, 네트워크, 메모리)은 모두 `.env` 나 관리 콘솔 설정에 있고, 코드에는 특정 학교·서버의 주소가 들어 있지 않습니다.
 
 ## 구성
 
@@ -13,7 +14,7 @@
 | 제어 서버 (FastAPI) | `app/` — systemd `rws.service`, 127.0.0.1:`RWS_PORT`(기본 8100) |
 | 포털 UI | `static/` (login / dashboard / admin, 비교 분석 `js/compare.js`) |
 | 학생 이미지 | `workspace/` → `rws-workspace:codex` (Codex CLI 포함) / `rws-workspace:basic` (기본·Claude Code 실습용). Ubuntu 22.04, Node 22, Python 3.10, sshd. 계정별 선택: 인스턴스 › 리소스 설정 또는 목록에서 ‘이미지 변경’, 새 계정 기본값은 설정 › 기본 이미지 또는 워크스페이스 이미지 목록의 ‘기본으로 지정’ |
-| Codex 자동 업데이트 | `scripts/update-codex.sh` — 매일 04:30(KST) `rws-codex-update.timer` 가 npm 최신 Codex CLI 확인 → 새 버전이면 `rws-workspace:codex` 재빌드·검사 후 교체 (이전 이미지는 `:codex-prev`). 로그 `/srv/rws-data/app/codex-update.log` |
+| Codex 자동 업데이트 | `scripts/update-codex.sh` — 매일 04:30(`RWS_TZ` 기준, 기본 Asia/Seoul) `rws-codex-update.timer` 가 npm 최신 Codex CLI 확인 → 새 버전이면 `rws-workspace:codex` 재빌드·검사 후 교체 (이전 이미지는 `:codex-prev`). 로그 `/srv/rws-data/app/codex-update.log` |
 | Codex 실행 방식 | 이미지의 `/usr/local/bin/codex` 래퍼가 TUI를 `--no-daemon` 으로 실행 (별도 데몬 프로세스가 메모리를 두 배로 써 OOM으로 죽는 문제 방지). 끄려면 `RWS_CODEX_DAEMON=1 codex` |
 | nginx | `/etc/nginx/sites-available/rws`, 생성 파일 `/etc/nginx/rws/proxies.conf` (템플릿 `deploy/*.in`) |
 | 설정 | `.env` (`.env.example` 참고) — 도메인, 포트, 경로, 계정 수, 네트워크 |
@@ -83,7 +84,7 @@ DNS·HTTPS·방화벽·공유기 포워딩처럼 서버 밖에서 할 일과 수
   - `rws-ssh-slow` 규칙: `rws-ssh` 와 같은 필터로 1시간에 6번 실패하면 1일 차단. IP 수백 개가 각자 10분에 몇 번씩만 시도하는 봇넷용
   - 재범 가중: `[DEFAULT]` 의 `bantime.increment = true` / `bantime.overalljails = true` / `bantime.maxtime = 4w` 로 다시 걸린 IP 는 차단 시간이 배로 늘어남
   - 기본값은 `/etc/fail2ban/jail.local`. 콘솔에서 바꾸는 값(규칙 켜기/끄기, 화이트리스트 = `ignoreip`)은 RWS 가 `/etc/fail2ban/jail.d/zz-rws.local` 에 쓰고 `fail2ban-client reload` (DB `kv.fail2ban_whitelist` 가 원본)
-  - 화이트리스트 기본값: `210.218.52.13` 학교 Wi-Fi (교내 전체가 IP 하나), `172.10.104.1` 게이트웨이 (다른 VM → `ssh.gsmsv.site`). 빼면 한 사람의 실수로 모두 막힐 수 있음
+  - 화이트리스트는 비어 있는 상태로 설치된다. 여러 사람이 IP 하나를 같이 쓰는 곳(학교·회사 Wi-Fi 공인 IP, 앞단 SSH 게이트웨이·NAT 주소)을 규칙을 켜기 전에 넣어 둔다. 빼면 한 사람의 실수로 모두 막힐 수 있음
   - 블랙리스트: 실패 횟수와 무관하게 SSH(22번·학생 SSH)를 계속 차단. iptables 체인 `RWS-BLOCK` (INPUT·DOCKER-USER 의 tcp/22 에서 점프), DB `kv.fail2ban_blacklist` 가 원본이라 재부팅 후 제어 서버가 다시 만든다. IPv4만, 웹은 게이트웨이 HTTP 프록시를 거치므로 막지 못함
   - 화이트리스트와 블랙리스트가 겹치면 추가를 거부. 차단·해제·목록 변경은 이벤트 `admin.security_*` 로 기록
   - 서버에서 확인: `sudo fail2ban-client status sshd` · `sudo fail2ban-client status rws-ssh` (`rws-ssh-invalid`, `rws-ssh-slow`) · `sudo iptables -S RWS-BLOCK`
@@ -99,3 +100,9 @@ sudo ~/rws/scripts/update-codex.sh            # Codex 최신 버전으로 이미
 sudo docker tag rws-workspace:codex-prev rws-workspace:codex   # Codex 이미지 롤백
 cd ~/rws/workspace && sudo docker build --target codex -t rws-workspace:codex . && sudo docker build --target basic -t rws-workspace:basic .
 ```
+
+## 이전 버전(GWS)에서 업그레이드
+
+v1.0 은 내부 이름으로 `gws` 를 썼습니다. 그때 설치한 서버만 해당하며, 새로 설치하면 신경 쓰지 않아도 됩니다.
+`GWS_*` 환경변수, 이미지의 `GWS_USER`/`/etc/ssh/gws_keys`, 학생 홈의 `~/.gws/autostart` 는 계속 인식하고,
+서버 이전은 `scripts/migrate-gws-to-rws.sh` 로 합니다 ([docs/install.md](docs/install.md#10-gws에서-rws로-이전)).

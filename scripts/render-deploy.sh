@@ -17,6 +17,7 @@ for _v in $(compgen -A variable GWS_); do _n="RWS_${_v#GWS_}"; [ -n "${!_n+x}" ]
 : "${RWS_NGINX_PROXY_CONF:=/etc/nginx/rws/proxies.conf}"
 : "${RWS_NGINX_PROXY_LOG:=/var/log/nginx/rws_proxy.log}"
 : "${RWS_IMAGE_UPLOAD_MAX_MB:=8192}"
+: "${RWS_TZ:=Asia/Seoul}"         # Codex update timer runs at 04:30 in this zone
 : "${RWS_FORWARDED_PROTO:=auto}"   # auto = what the visitor used; https/http to force one
 PROTO="$RWS_FORWARDED_PROTO"; [ "$PROTO" = auto ] && PROTO='$rws_proto'
 NGINX_DIR="$(dirname "$RWS_NGINX_PROXY_CONF")"
@@ -31,13 +32,14 @@ render() {
       -e "s#@RWS_NGINX_PROXY_LOG@#$RWS_NGINX_PROXY_LOG#g" \
       -e "s#@RWS_FORWARDED_PROTO@#$PROTO#g" \
       -e "s#@RWS_IMAGE_UPLOAD_MAX_MB@#$RWS_IMAGE_UPLOAD_MAX_MB#g" \
+      -e "s#@RWS_TZ@#$RWS_TZ#g" \
       "$1" > "$2"
 }
 render "$RWS_DIR/deploy/rws.service.in"              "$OUT/rws.service"
 render "$RWS_DIR/deploy/rws-codex-update.service.in" "$OUT/rws-codex-update.service"
 render "$RWS_DIR/deploy/nginx-site.conf.in"          "$OUT/nginx-site.conf"
 render "$RWS_DIR/deploy/proxy_common.conf.in"        "$OUT/proxy_common.conf"
-cp "$RWS_DIR/deploy/rws-codex-update.timer" "$OUT/"
+render "$RWS_DIR/deploy/rws-codex-update.timer.in"   "$OUT/rws-codex-update.timer"
 echo "rendered into $OUT"
 
 # --check: exit 0 when the installed files already match what would be installed (used by the console)

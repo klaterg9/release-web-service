@@ -357,8 +357,8 @@ pre.logs { margin: 0; padding: var(--s4) var(--s5); background: #16191f; color: 
 
 /* Steps / guide */
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s5); counter-reset: step; }
-.steps li { display: grid; grid-template-columns: 28px 1fr; gap: var(--s3); counter-increment: step; }
-.steps li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: var(--nav-bg); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.steps > li { display: grid; grid-template-columns: 28px 1fr; gap: var(--s3); counter-increment: step; }
+.steps > li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: var(--nav-bg); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
 .steps h4 { font-size: 14px; line-height: 28px; }
 .steps p { color: var(--text-2); margin-bottom: var(--s2); }
 
@@ -481,3 +481,21 @@ details.collapsible > summary:hover h2 { color: var(--primary); }
 .qr-hint { font-size: clamp(12px, 1.8vmin, 20px); color: #687078; }
 .qr-overlay:fullscreen { padding-top: 16px; }
 .qr-overlay:fullscreen .qr-img { width: min(70vh, 88vw); height: min(70vh, 88vw); }
+
+/* Student guide: choose how to connect (terminal only vs. Codex app) */
+.guide-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s3); }
+.guide-modes button { display: flex; flex-direction: column; gap: var(--s1); text-align: left; padding: var(--s3) var(--s4); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); font: 13px var(--font); color: var(--text-2); cursor: pointer; }
+.guide-modes button strong { font-size: 14px; color: var(--text); }
+.guide-modes button:hover { border-color: var(--primary); }
+.guide-modes button.active { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.guide-modes button.active strong { color: var(--primary); }
+
+/* "혹시 ~ 가 뜨셨나요?" help under a step */
+details.faq { border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface-alt); }
+details.faq > summary { cursor: pointer; padding: var(--s2) var(--s3); font-size: 13px; }
+details.faq > summary:hover { color: var(--primary); }
+details.faq[open] > summary { border-bottom: 1px solid var(--border); }
+.faq-body { padding: var(--s3); font-size: 13px; }
+.faq-body ol { list-style: decimal; margin: var(--s2) 0; padding-left: 1.4em; }
+.faq-body li { display: list-item; }
+.faq-body li { margin: var(--s1) 0; }

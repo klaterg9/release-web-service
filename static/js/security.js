@@ -22,7 +22,7 @@ async function pageSecurity(_, alive) {
       </details>
       <div class="container">
         <div class="container-header"><div><h2>화이트리스트 <span class="counter" id="wlCnt"></span></h2><div class="sub">여기 있는 주소·대역은 몇 번을 틀려도 자동 차단하지 않습니다. 여러 사람이 IP 하나를 같이 쓰는 곳(학교 Wi-Fi, 게이트웨이)은 꼭 넣어 두세요.</div></div></div>
-        ${listForm('wlForm', '추가', 'IP 또는 대역 (예: 210.218.52.0/24)')}
+        ${listForm('wlForm', '추가', 'IP 또는 대역 (예: 203.0.113.0/24)')}
         <div class="table-wrap" id="secWl"></div>
       </div>
       <div class="container">

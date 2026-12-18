@@ -50,6 +50,16 @@ NGINX_PROXY_LOG = Path(os.environ.get("RWS_NGINX_PROXY_LOG", "/var/log/nginx/rws
 
 TZ = os.environ.get("RWS_TZ", "Asia/Seoul")   # time zone inside workspaces (also a build arg of the images)
 
+
+def tz_offset() -> int:
+    """Current UTC offset of RWS_TZ in seconds; daily statistics are cut at its midnight."""
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return int(datetime.now(ZoneInfo(TZ)).utcoffset().total_seconds())
+    except Exception:
+        return 0
+
 # Site name shown in the portal, page titles and student guides (admins can change it in the console).
 BRAND = os.environ.get("RWS_BRAND", "RWS").strip() or "RWS"
 
